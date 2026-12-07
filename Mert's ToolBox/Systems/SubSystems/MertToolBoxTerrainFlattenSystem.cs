@@ -35,26 +35,22 @@ namespace MertsToolBox.Systems
         private const int k_CurveSamples = 24;
         private const int k_PreviewCurveSamples = 8;
         private const int k_MaxWaitFrames = 15;
-        private const int k_RefreshDelayFrames = 12;
+        private const int k_RefreshDelayFrames = 2;
         private const int k_BakeSettleFrames = 8;
         private const int k_BakeMaxWaitFrames = 120;
+        private const int k_RevalidateSettleFrames = 2;
+        private const int k_RevalidateWaterPollInterval = 4;
         private const float k_PreviewMoveEpsilon = 0.25f;
         private const int k_PreviewMinFrames = 2;
         private const int k_PreviewGraceFrames = 15;
         private const float k_RaycastSearch = 250f;
         private const float k_TerrainHitTolerance = 0.75f;
-        private const float k_WaterFreeboard = 1f;       // flat ground never ends up closer than this above water
+        private const float k_WaterFreeboard = 1.00f;    // small clearance above the sampled water surface
         private const float k_MaxWaterDepth = 200f;      // sanity limit for a sampled water depth
-        private const int k_TargetLogMax = 300;          // DEBUG: [FLATTEN-TARGET] line limit per session
 
-        // "Parting the sea": while the stamp moves, the flattened footprint is grown so the ground ahead of it is
-        // already flat (and already in the game's CPU height copy) when the stamp arrives. Once it has been still for
-        // a few frames the footprint shrinks back to the stamp's real size.
-        private const float k_ExpandFactor = 0.25f;      // extra margin per side = 25% of the stamp extent (~x1.5)
-        private const float k_ExpandMin = 8f;
-        private const float k_ExpandMax = 40f;
-        private const int k_ShrinkAfterStillFrames = 8;
         private const float k_MouseRayTolerance = 3f;
+        private const float k_RoadRefreshEpsilon = 0.01f; // flat height change that makes the tool's roads stale
+        private const float k_DryDepth = 0.05f;            // water depth up to which a footprint counts as dry
 
         private ToolSystem m_ToolSystem;
         private ObjectToolSystem m_ObjectToolSystem;
@@ -71,7 +67,10 @@ namespace MertsToolBox.Systems
         private EntityQuery m_TempNodeQuery;
         private EntityQuery m_TempEdgeQuery;
         private EntityQuery m_CourseDefinitionQuery;
+        private EntityQuery m_TempErrorQuery;
+        private EntityQuery m_TempCurveQuery;
         private readonly HashSet<int2> m_TmpNodeKeys = new();
+        private readonly HashSet<Entity> m_RoadPrefabScratch = new();
 
         private Texture2D m_MaskTexture;
 
@@ -91,6 +90,7 @@ namespace MertsToolBox.Systems
             public bool NetworkDone;
             public bool Baked;
             public int BakeWait;
+            public HashSet<Entity> Affected;
         }
 
         private readonly List<PendingBatch> m_Pending = new();
@@ -99,19 +99,19 @@ namespace MertsToolBox.Systems
         private BaseHeightCache m_Base;
         private bool m_PreviewValid;
         private float m_PreviewTarget;
-        private float m_LastLoggedTarget = -1e9f;
-        private int m_TargetLogLines;
         private float m_PreviewMaxWidth;
         private readonly List<float2> m_PreviewHull = new();
         private float2 m_SigCentroid;
         private float2 m_SigMin;
         private float2 m_SigMax;
-        private float2 m_SeenCentroid;
-        private float2 m_SeenMin;
-        private float2 m_SeenMax;
-        private int m_StillFrames;
-        private bool m_BuiltExpanded;
-        private float m_BuiltExpand;
+        private bool m_RevalidatePending;
+        private int m_NextWaterPollFrame;
+        private int m_FreshFrame = -1;
+        private float m_FreshTarget;
+        private bool m_FreshUse;
+        private int m_TargetHeightFrame = -1;
+        private float m_TargetHeight;
+        private bool m_RoadHeightFallback;
         private int m_FramesSinceBuild;
         private int m_MissingFrames;
         private readonly List<float2> m_TmpCenters = new();
@@ -141,6 +141,18 @@ namespace MertsToolBox.Systems
             m_CourseDefinitionQuery = GetEntityQuery(
                 ComponentType.ReadOnly<CreationDefinition>(),
                 ComponentType.ReadOnly<NetCourse>(),
+                ComponentType.Exclude<Deleted>());
+
+            // Temp entities the game's validation has marked with an error (the stamp is the only source of Temp entities).
+            m_TempErrorQuery = GetEntityQuery(
+                ComponentType.ReadOnly<Temp>(),
+                ComponentType.ReadOnly<Game.Tools.Error>(),
+                ComponentType.Exclude<Deleted>());
+
+            m_TempCurveQuery = GetEntityQuery(
+                ComponentType.ReadOnly<Temp>(),
+                ComponentType.ReadOnly<GameNetEdge>(),
+                ComponentType.ReadOnly<GameNetCurve>(),
                 ComponentType.Exclude<Deleted>());
 
             m_TempEdgeQuery = GetEntityQuery(
@@ -240,13 +252,84 @@ namespace MertsToolBox.Systems
                 return;
 
             UpdatePreview(false);
+            RevalidateAfterSettle();
             PublishBusyState();
         }
 
         /// <summary>
+        /// The game's validation only runs again when the tool's preview entities change, so an "in water" error from
+        /// a validation that ran on stale terrain/water data stays on the Temp entities until the stamp moves. Once the
+        /// height copy has settled AND the water at the footprint has drained, one tool refresh regenerates the preview
+        /// so it is validated against current data. Only when an error is present, once per overlay build.
+        /// </summary>
+        private void RevalidateAfterSettle()
+        {
+            if (!m_RevalidatePending || !m_PreviewValid || !m_Overlay.Active
+                || m_Overlay.FramesSinceInject < k_RevalidateSettleFrames)
+                return;
+
+            if (m_TempErrorQuery.IsEmptyIgnoreFilter)
+                return;   // nothing to correct; stay armed, an error may still show up for this build
+
+            int frame = UnityEngine.Time.frameCount;
+            if (frame < m_NextWaterPollFrame)
+                return;
+            m_NextWaterPollFrame = frame + k_RevalidateWaterPollInterval;
+
+            // The game's water data lags far behind the overlay: over the raised ground the sea keeps its old depth
+            // for a second or more. Validating before it has drained only repeats the "in water" error, so wait.
+            float depth = RoadEdgeWaterDepth();
+            if (depth > k_DryDepth)
+                return;
+
+            m_RevalidatePending = false;
+            m_NextWaterPollFrame = 0;
+            ForceObjectToolRefresh();
+        }
+
+        /// <summary>
+        /// Deepest water (game's CPU water data) along the preview roads themselves: five points per Temp edge. The
+        /// hull outline is NOT used: it lies on the edge of the flat area where the ground falls back into the sea.
+        /// </summary>
+        private float RoadEdgeWaterDepth()
+        {
+            try
+            {
+                if (m_TempCurveQuery.IsEmptyIgnoreFilter)
+                    return 0f;
+
+                TerrainHeightData terrain = m_TerrainSystem.GetHeightData(false);
+                if (!terrain.isCreated)
+                    return 0f;
+
+                WaterSurfaceData<SurfaceWater> water = m_WaterSystem.GetSurfaceData(out JobHandle deps);
+                deps.Complete();
+
+                using NativeArray<GameNetCurve> curves = m_TempCurveQuery.ToComponentDataArray<GameNetCurve>(Allocator.Temp);
+                float max = 0f;
+                for (int i = 0; i < curves.Length; i++)
+                {
+                    for (int k = 0; k < 5; k++)
+                    {
+                        float3 q = MathUtils.Position(curves[i].m_Bezier, k * 0.25f);
+                        WaterUtils.SampleHeight(ref water, ref terrain, new float3(q.x, 0f, q.z), out float d);
+                        max = math.max(max, d);
+                    }
+                }
+
+                return max;
+            }
+            catch
+            {
+                return 0f;
+            }
+        }
+
+        /// <summary>
         /// Asks the object tool to rebuild its preview on its next update (same as its own m_ForceUpdate). Used when the
-        /// flat road height changed while the tool's definitions stayed the same (e.g. the footprint shrank back after a
-        /// move): MertFlattenCourseSystem then flattens the fresh definitions to the new height.
+        /// flat road height changed while the tool's definitions stayed the same (a new preview, or the stamp came to
+        /// rest after a move): MertFlattenCourseSystem then flattens the fresh definitions to the new height.
+        /// While the stamp is moving the tool rebuilds by itself every frame, so no forced refresh is needed then.
         /// </summary>
         private void ForceObjectToolRefresh()
         {
@@ -275,8 +358,65 @@ namespace MertsToolBox.Systems
             if (!GetStampRoadPrefabs(m_PrefabSystem.GetEntity(stamp), out roadPrefabs, out _))
                 return false;
 
-            roadY = m_PreviewTarget + elevation;
+            float target = m_PreviewTarget;
+            if (TryGetFreshRoadTarget(roadPrefabs, out float fresh))
+                target = fresh;
+
+            roadY = target + elevation;
             return true;
+        }
+
+        /// <summary>
+        /// Flat height for the definitions the object tool wrote THIS frame, once per frame. Returns false when the
+        /// built preview height is still the right one (footprint unchanged) or no height could be computed; in the
+        /// second case the next preview build refreshes the tool (m_RoadHeightFallback).
+        /// </summary>
+        private bool TryGetFreshRoadTarget(HashSet<Entity> roadPrefabs, out float target)
+        {
+            int frame = UnityEngine.Time.frameCount;
+            if (m_FreshFrame != frame)
+            {
+                m_FreshFrame = frame;
+                m_FreshUse = false;
+                m_FreshTarget = 0f;
+                ComputeFreshRoadTarget(roadPrefabs);
+            }
+
+            target = m_FreshTarget;
+            return m_FreshUse;
+        }
+
+        private void ComputeFreshRoadTarget(HashSet<Entity> roadPrefabs)
+        {
+            m_TmpCenters.Clear();
+            m_TmpNodes.Clear();
+            CollectFromDefinitions(roadPrefabs);
+            if (m_TmpNodes.Count == 0 || m_TmpCenters.Count < 2)
+                return;
+
+            float2 centroid = FlattenFootprint.Centroid(m_TmpCenters);
+            FlattenFootprint.MinMax(m_TmpCenters, out float2 cmin, out float2 cmax);
+            if (math.distance(centroid, m_SigCentroid) < k_PreviewMoveEpsilon
+                && math.distance(cmin, m_SigMin) < k_PreviewMoveEpsilon
+                && math.distance(cmax, m_SigMax) < k_PreviewMoveEpsilon)
+                return;   // no rebuild coming: the built overlay height stays, the roads must match it
+
+            // The overlay is rebuilt at most every k_PreviewMinFrames frames (UpdatePreview increments the counter
+            // first). On the frames in between the roads must keep the overlay's height, or they flicker against it.
+            if (m_FramesSinceBuild + 1 < k_PreviewMinFrames)
+                return;
+
+            foreach (float2 n in m_TmpNodes)
+            {
+                if (!m_Base.Valid || !m_Base.Contains(n))
+                {
+                    m_RoadHeightFallback = true;
+                    return;
+                }
+            }
+
+            m_FreshTarget = ComputeTargetHeight();
+            m_FreshUse = true;
         }
 
         /// <summary>Drops every state tied to the previous map.</summary>
@@ -287,6 +427,11 @@ namespace MertsToolBox.Systems
             m_Base.Invalidate();
             m_PreviewHull.Clear();
             m_PreviewValid = false;
+            m_RevalidatePending = false;
+            m_NextWaterPollFrame = 0;
+            m_FreshFrame = -1;
+            m_TargetHeightFrame = -1;
+            m_RoadHeightFallback = false;
             m_MissingFrames = 0;
             MertToolState.FlattenBusy = false;
         }
@@ -323,7 +468,10 @@ namespace MertsToolBox.Systems
                 return false;
 
             TerrainHeightData heightData = m_TerrainSystem.GetHeightData(false);
-            if (!heightData.isCreated || math.abs(TerrainUtils.SampleHeight(ref heightData, p) - p.y) > k_TerrainHitTolerance)
+            if (!heightData.isCreated)
+                return false;
+            float cpuDiff = math.abs(TerrainUtils.SampleHeight(ref heightData, p) - p.y);
+            if (cpuDiff > k_TerrainHitTolerance)
                 return false;
 
             // Walk the CURRENT mouse ray, not the direction towards the game's hit point: the game's terrain hit is
@@ -453,6 +601,11 @@ namespace MertsToolBox.Systems
                 m_Base.Invalidate();
 
             m_PreviewValid = false;
+            m_RevalidatePending = false;
+            m_NextWaterPollFrame = 0;
+            m_FreshFrame = -1;
+            m_TargetHeightFrame = -1;
+            m_RoadHeightFallback = false;
             m_MissingFrames = 0;
         }
 
@@ -489,40 +642,24 @@ namespace MertsToolBox.Systems
             float2 centroid = FlattenFootprint.Centroid(m_TmpCenters);
             FlattenFootprint.MinMax(m_TmpCenters, out float2 cmin, out float2 cmax);
 
-            // Still or moving? Compared with the previous frame (position and, through min/max, rotation).
-            bool moved = math.distance(centroid, m_SeenCentroid) >= k_PreviewMoveEpsilon
-                      || math.distance(cmin, m_SeenMin) >= k_PreviewMoveEpsilon
-                      || math.distance(cmax, m_SeenMax) >= k_PreviewMoveEpsilon;
-            m_SeenCentroid = centroid;
-            m_SeenMin = cmin;
-            m_SeenMax = cmax;
-            m_StillFrames = moved ? 0 : m_StillFrames + 1;
-
-            // The commit always flattens the real footprint; otherwise grow it until the stamp has settled.
-            bool expanded = !commitFrame && m_StillFrames < k_ShrinkAfterStillFrames;
-            float expand = expanded ? math.clamp(k_ExpandFactor * math.cmax(cmax - cmin), k_ExpandMin, k_ExpandMax) : 0f;
-
-            if (m_PreviewValid && m_Overlay.Active && expanded == m_BuiltExpanded)
+            if (m_PreviewValid && m_Overlay.Active)
             {
-                if (expanded)
-                {
-                    // Keep the grown overlay (and its height) while the stamp stays well inside it.
-                    if (math.distance(centroid, m_SigCentroid) < m_BuiltExpand * 0.5f)
-                        return;
-                }
-                else if (math.distance(centroid, m_SigCentroid) < k_PreviewMoveEpsilon
-                         && math.distance(cmin, m_SigMin) < k_PreviewMoveEpsilon
-                         && math.distance(cmax, m_SigMax) < k_PreviewMoveEpsilon)
+                // Same footprint as the one already built (position and, through min/max, rotation)?
+                bool unchanged = math.distance(centroid, m_SigCentroid) < k_PreviewMoveEpsilon
+                              && math.distance(cmin, m_SigMin) < k_PreviewMoveEpsilon
+                              && math.distance(cmax, m_SigMax) < k_PreviewMoveEpsilon;
+
+                if (unchanged)
                 {
                     return;
                 }
+
+                if (!commitFrame && m_FramesSinceBuild < k_PreviewMinFrames)
+                    return;
             }
 
-            if (!commitFrame && m_PreviewValid && m_Overlay.Active && expanded == m_BuiltExpanded
-                && m_FramesSinceBuild < k_PreviewMinFrames)
-                return;
-
-            float radius = halfWidth + k_FlatMargin + expand;
+            // The flattened area is always the stamp's real footprint: the same one the commit levels.
+            float radius = halfWidth + k_FlatMargin;
             float pad = radius + k_MaxFalloff + 40f;
             if (!m_Base.Ensure(cmin - pad, cmax + pad))
             {
@@ -544,9 +681,22 @@ namespace MertsToolBox.Systems
             FlattenFootprint.MinMax(m_PreviewHull, out float2 hmin, out float2 hmax);
             m_Overlay.Set(m_TmpLanes, new float4(hmin - maxWidth - 10f, hmax + maxWidth + 10f));
 
-            // New flat height (or a new preview): the tool's current definitions were flattened to the old one.
-            if (!commitFrame && (!m_PreviewValid || math.abs(target - m_PreviewTarget) > 0.01f))
-                ForceObjectToolRefresh();
+            // New preview: the tool's definitions were built without a flat height, refresh them right away.
+            if (!commitFrame)
+            {
+                if (!m_PreviewValid)
+                {
+                    ForceObjectToolRefresh();
+                }
+                else if (math.abs(target - m_PreviewTarget) > k_RoadRefreshEpsilon && m_RoadHeightFallback)
+                {
+                    // Normally fresh heights are applied to this frame's definitions. If their base cache was
+                    // unavailable, rebuild once so the tool can catch up to the fallback height.
+                    ForceObjectToolRefresh();
+                }
+            }
+
+            m_RoadHeightFallback = false;
 
             m_PreviewValid = true;
             m_PreviewTarget = target;
@@ -554,9 +704,13 @@ namespace MertsToolBox.Systems
             m_SigCentroid = centroid;
             m_SigMin = cmin;
             m_SigMax = cmax;
-            m_BuiltExpanded = expanded;
-            m_BuiltExpand = expand;
             m_FramesSinceBuild = 0;
+
+            if (!commitFrame)
+            {
+                m_RevalidatePending = true;
+                m_NextWaterPollFrame = 0;
+            }
         }
 
         /// <summary>
@@ -606,6 +760,10 @@ namespace MertsToolBox.Systems
         /// </summary>
         private float ComputeTargetHeight()
         {
+            int frame = UnityEngine.Time.frameCount;
+            if (m_TargetHeightFrame == frame)
+                return m_TargetHeight;
+
             float seaLevel = m_WaterSystem.SeaLevel;
             bool haveWaterData = false;
             WaterSurfaceData<SurfaceWater> water = default;
@@ -675,13 +833,9 @@ namespace MertsToolBox.Systems
             float maxH = minH + m_TerrainSystem.heightScaleOffset.x;
             float clamped = math.isfinite(target) ? math.clamp(target, minH, maxH) : minH;
 
-            // DEBUG while the CTD is open: one line per clearly changed target.
-            if (m_TargetLogLines < k_TargetLogMax && math.abs(clamped - m_LastLoggedTarget) > 0.5f)
-            {
-                m_TargetLogLines++;
-                m_LastLoggedTarget = clamped;
-             }
-            return clamped;
+            m_TargetHeightFrame = frame;
+            m_TargetHeight = clamped;
+            return m_TargetHeight;
         }
 
         /// <summary>Adds a course end point as a node, once per 0.1 m cell (neighbouring courses share their ends).</summary>
@@ -694,7 +848,8 @@ namespace MertsToolBox.Systems
         /// <summary>Collects the stamp's sub-net road prefabs and their largest half width.</summary>
         private bool GetStampRoadPrefabs(Entity stampPrefabEntity, out HashSet<Entity> roadPrefabs, out float halfWidth)
         {
-            roadPrefabs = new HashSet<Entity>();
+            roadPrefabs = m_RoadPrefabScratch;
+            roadPrefabs.Clear();
             halfWidth = 0f;
             if (stampPrefabEntity == Entity.Null || !EntityManager.HasBuffer<Game.Prefabs.SubNet>(stampPrefabEntity))
                 return false;
@@ -787,7 +942,7 @@ namespace MertsToolBox.Systems
                 if (++batch.FramesSinceApply < k_RefreshDelayFrames)
                     return false;
 
-                TagUpdated(CollectAffected(batch));
+                TagUpdated(batch.Affected ?? CollectAffected(batch));
                 return true;
             }
 
@@ -960,7 +1115,8 @@ namespace MertsToolBox.Systems
             foreach (Entity e in batch.Edges)
                 FixElevation(e, onGround, batch.Elevation);
 
-            TagUpdated(CollectAffected(batch));
+            batch.Affected = CollectAffected(batch);
+            TagUpdated(batch.Affected);
         }
 
         /// <summary>Removes the Elevation component on ground level, otherwise sets it to the tool elevation.</summary>
@@ -1013,7 +1169,8 @@ namespace MertsToolBox.Systems
             float groundY = batch.RoadY - batch.Elevation;
 
             Func<float2, float> sampleH0 = null;
-            if (m_Base.Ensure(origin, origin + brushSize))
+            bool baseReady = m_Base.Ensure(origin, origin + brushSize);
+            if (baseReady)
             {
                 sampleH0 = m_Base.Sample;
             }
@@ -1039,7 +1196,12 @@ namespace MertsToolBox.Systems
             mask.Apply(false, false);
 
             m_TerrainSystem.ApplyBrush(TerraformingType.Level, new Bounds2(origin, origin + brushSize), CreateBrush(center, groundY, brushSize), mask);
-            m_Base.Invalidate();
+
+            // Patch the base cache in place (as BakeOverlay does) instead of dropping it and re-reading the whole area.
+            if (baseReady)
+                m_Base.ApplyLevel(origin, brushSize, res, colors, groundY);
+            else
+                m_Base.Invalidate();
         }
 
         /// <summary>Writes the heights shown by the preview overlay into the base heightmap with a single Level brush.</summary>
@@ -1313,7 +1475,6 @@ namespace MertsToolBox.Systems
         {
             if (!MertToolState.FlattenToolActive || !MertToolState.FlattenGeometryEnabled)
                 return;
-
             MertToolBoxTerrainFlattenSystem.Instance?.LatePreviewUpdate();
         }
     }

@@ -1,6 +1,6 @@
 MERT'S TOOLBOX
 
-A comprehensive suite of procedural road creation tools for Cities: Skylines II. Precision meets performance with robust, zero-flicker procedural roadways.
+A comprehensive suite of procedural road creation tools for Cities: Skylines II. Precision meets performance with robust, procedural roadways.
 
 
 
