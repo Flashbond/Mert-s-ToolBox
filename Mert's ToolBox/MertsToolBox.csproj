@@ -1,12 +1,10 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
 		<Configurations>Debug;Release</Configurations>
-
-		<!--The file where mod information which is required for publishing mod on PDX mods are stored-->
 		<PublishConfigurationPath>Properties\PublishConfiguration.xml</PublishConfigurationPath>
-		<AssemblyVersion>1.0.6</AssemblyVersion>
-		<FileVersion>1.0.6</FileVersion>
+		<AssemblyVersion>1.5.0</AssemblyVersion>
+		<FileVersion>1.5.0</FileVersion>
 	</PropertyGroup>
 
 	<PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
@@ -16,250 +14,90 @@
 	<PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
 		<IsPublishable>True</IsPublishable>
 	</PropertyGroup>
+
 	<ItemGroup>
 		<UpToDateCheckInput Include="**\*.tsx" />
 		<UpToDateCheckInput Include="**\*.scss" />
 	</ItemGroup>
-	<!--Imports must be after PropertyGroup block-->
+
+	<!-- Imports must be after PropertyGroup block -->
 	<Import Project="$([System.Environment]::GetEnvironmentVariable('CSII_TOOLPATH', 'EnvironmentVariableTarget.User'))\Mod.props" />
 	<Import Project="$([System.Environment]::GetEnvironmentVariable('CSII_TOOLPATH', 'EnvironmentVariableTarget.User'))\Mod.targets" />
+
 	<ItemGroup>
-	  <Compile Remove="bin\**" />
-	  <Compile Remove="Mert%27s ToolBox\**" />
-	  <Compile Remove="ui-dist\**" />
-	  <EmbeddedResource Remove="bin\**" />
-	  <EmbeddedResource Remove="Mert%27s ToolBox\**" />
-	  <EmbeddedResource Remove="ui-dist\**" />
-	  <None Remove="bin\**" />
-	  <None Remove="Mert%27s ToolBox\**" />
-	  <None Remove="ui-dist\**" />
-	  <UpToDateCheckInput Remove="bin\**" />
-	  <UpToDateCheckInput Remove="Mert%27s ToolBox\**" />
-	  <UpToDateCheckInput Remove="ui-dist\**" />
-	</ItemGroup>
-	<ItemGroup>
-	  <Compile Remove="Systems\SubSystems\MertFlattenChurnDiagSystem.cs" />
-	  <Compile Remove="Systems\SubSystems\MertFlattenJitterDiag.cs" />
-	  <Compile Remove="Systems\SubSystems\MertNetIntegrityDiagSystem.cs" />
-	  <Compile Remove="Systems\SubSystems\MertStampPrefabCompareDiag.cs" />
+		<Compile Remove="bin\**" />
+		<Compile Remove="Mert%27s ToolBox\**" />
+		<Compile Remove="UX\ui-dist\**" />
+		<EmbeddedResource Remove="bin\**" />
+		<EmbeddedResource Remove="Mert%27s ToolBox\**" />
+		<EmbeddedResource Remove="UX\ui-dist\**" />
+		<None Remove="bin\**" />
+		<None Remove="Mert%27s ToolBox\**" />
+		<None Remove="UX\ui-dist\**" />
+		<None Remove="UX\node_modules\**" />
+		<UpToDateCheckInput Remove="bin\**" />
+		<UpToDateCheckInput Remove="Mert%27s ToolBox\**" />
+		<UpToDateCheckInput Remove="UX\ui-dist\**" />
+		<UpToDateCheckInput Remove="UX\node_modules\**" />
 	</ItemGroup>
 
 	<ItemGroup>
 		<Reference Include="0Harmony">
 			<HintPath>Management\Patches\0Harmony.dll</HintPath>
+			<Private>False</Private>
 		</Reference>
 		<Reference Include="Colossal.AssetPipeline">
-		  <HintPath>D:\Cities Skylines II\Cities2_Data\Managed\Colossal.AssetPipeline.dll</HintPath>
-		  <Private>False</Private>
+			<HintPath>D:\Cities Skylines II\Cities2_Data\Managed\Colossal.AssetPipeline.dll</HintPath>
+			<Private>False</Private>
 		</Reference>
 		<Reference Include="Colossal.Collections">
-		  <HintPath>D:\Cities Skylines II\Cities2_Data\Managed\Colossal.Collections.dll</HintPath>
-		  <Private>False</Private>
+			<HintPath>D:\Cities Skylines II\Cities2_Data\Managed\Colossal.Collections.dll</HintPath>
+			<Private>False</Private>
 		</Reference>
 		<Reference Include="Colossal.Mathematics">
 			<HintPath>D:\Cities Skylines II\Cities2_Data\Managed\Colossal.Mathematics.dll</HintPath>
 			<Private>False</Private>
 		</Reference>
 		<Reference Include="Colossal.PSI.Common">
-		  <HintPath>D:\Cities Skylines II\Cities2_Data\Managed\Colossal.PSI.Common.dll</HintPath>
-		  <Private>False</Private>
-		</Reference>
-		<Reference Include="Game">
-			<Private>false</Private>
-		</Reference>
-		<Reference Include="Colossal.Core">
-			<Private>false</Private>
-		</Reference>
-		<Reference Include="Colossal.Logging">
-			<Private>false</Private>
-		</Reference>
-		<Reference Include="Colossal.IO.AssetDatabase">
-			<Private>false</Private>
-		</Reference>
-		<Reference Include="Colossal.UI">
-			<Private>false</Private>
-		</Reference>
-		<Reference Include="Colossal.UI.Binding">
-			<Private>false</Private>
-		</Reference>
-		<Reference Include="Colossal.Localization">
-			<Private>false</Private>
-		</Reference>
-		<Reference Include="Unity.InputSystem">
-			<Private>false</Private>
-		</Reference>
-		<Reference Include="UnityEngine.CoreModule">
-			<Private>false</Private>
-		</Reference>
-		<Reference Include="Unity.Burst">
-			<Private>false</Private>
-		</Reference>
-		<Reference Include="Unity.Collections">
-			<Private>false</Private>
-		</Reference>
-		<Reference Include="Unity.Entities">
-			<Private>false</Private>
-		</Reference>
-		<Reference Include="Unity.Mathematics">
-			<Private>false</Private>
+			<HintPath>D:\Cities Skylines II\Cities2_Data\Managed\Colossal.PSI.Common.dll</HintPath>
+			<Private>False</Private>
 		</Reference>
 		<Reference Include="UnityEngine.PhysicsModule">
 			<HintPath>D:\Cities Skylines II\Cities2_Data\Managed\UnityEngine.PhysicsModule.dll</HintPath>
 			<Private>False</Private>
 		</Reference>
-	</ItemGroup>
-
-	<ItemGroup>
-		<Reference Update="System">
-			<Private>false</Private>
-		</Reference>
-		<Reference Update="System.Core">
-			<Private>false</Private>
-		</Reference>
-		<Reference Update="System.Data">
-			<Private>false</Private>
+		<Reference Include="Game;Colossal.Core;Colossal.Logging;Colossal.IO.AssetDatabase;Colossal.UI;Colossal.UI.Binding;Colossal.Localization;Unity.InputSystem;UnityEngine.CoreModule;Unity.Burst;Unity.Collections;Unity.Entities;Unity.Mathematics">
+			<Private>False</Private>
 		</Reference>
 	</ItemGroup>
 
 	<ItemGroup>
-	  <None Remove="C:\Users\Mert\AppData\LocalLow\Colossal Order\Cities Skylines II\.cache\Modding\Mod.props" />
+		<None Include="$(ModPropsFile)" Link="Properties\Mod.props" Condition="Exists('$(ModPropsFile)')" />
+		<None Include="$(ModTargetsFile)" Link="Properties\Mod.targets" Condition="Exists('$(ModTargetsFile)')" />
 	</ItemGroup>
 
-	<ItemGroup>
-		<None Include="$(ModPropsFile)" Link="Properties\Mod.props" />
-		<None Remove="C:\Users\Mert\AppData\LocalLow\Colossal Order\Cities Skylines II\.cache\Modding\Mod.targets" />
-		<None Include="$(ModTargetsFile)" Link="Properties\Mod.targets" />
-		<None Include="UX\node_modules\.bin\acorn" />
-		<None Include="UX\node_modules\.bin\acorn.cmd" />
-		<None Include="UX\node_modules\.bin\acorn.ps1" />
-		<None Include="UX\node_modules\.bin\baseline-browser-mapping" />
-		<None Include="UX\node_modules\.bin\baseline-browser-mapping.cmd" />
-		<None Include="UX\node_modules\.bin\baseline-browser-mapping.ps1" />
-		<None Include="UX\node_modules\.bin\browserslist" />
-		<None Include="UX\node_modules\.bin\browserslist.cmd" />
-		<None Include="UX\node_modules\.bin\browserslist.ps1" />
-		<None Include="UX\node_modules\.bin\cssesc" />
-		<None Include="UX\node_modules\.bin\cssesc.cmd" />
-		<None Include="UX\node_modules\.bin\cssesc.ps1" />
-		<None Include="UX\node_modules\.bin\envinfo" />
-		<None Include="UX\node_modules\.bin\envinfo.cmd" />
-		<None Include="UX\node_modules\.bin\envinfo.ps1" />
-		<None Include="UX\node_modules\.bin\flat" />
-		<None Include="UX\node_modules\.bin\flat.cmd" />
-		<None Include="UX\node_modules\.bin\flat.ps1" />
-		<None Include="UX\node_modules\.bin\import-local-fixture" />
-		<None Include="UX\node_modules\.bin\import-local-fixture.cmd" />
-		<None Include="UX\node_modules\.bin\import-local-fixture.ps1" />
-		<None Include="UX\node_modules\.bin\json5" />
-		<None Include="UX\node_modules\.bin\json5.cmd" />
-		<None Include="UX\node_modules\.bin\json5.ps1" />
-		<None Include="UX\node_modules\.bin\loose-envify" />
-		<None Include="UX\node_modules\.bin\loose-envify.cmd" />
-		<None Include="UX\node_modules\.bin\loose-envify.ps1" />
-		<None Include="UX\node_modules\.bin\nanoid" />
-		<None Include="UX\node_modules\.bin\nanoid.cmd" />
-		<None Include="UX\node_modules\.bin\nanoid.ps1" />
-		<None Include="UX\node_modules\.bin\node-which" />
-		<None Include="UX\node_modules\.bin\node-which.cmd" />
-		<None Include="UX\node_modules\.bin\node-which.ps1" />
-		<None Include="UX\node_modules\.bin\resolve" />
-		<None Include="UX\node_modules\.bin\resolve.cmd" />
-		<None Include="UX\node_modules\.bin\resolve.ps1" />
-		<None Include="UX\node_modules\.bin\sass" />
-		<None Include="UX\node_modules\.bin\sass.cmd" />
-		<None Include="UX\node_modules\.bin\sass.ps1" />
-		<None Include="UX\node_modules\.bin\semver" />
-		<None Include="UX\node_modules\.bin\semver.cmd" />
-		<None Include="UX\node_modules\.bin\semver.ps1" />
-		<None Include="UX\node_modules\.bin\terser" />
-		<None Include="UX\node_modules\.bin\terser.cmd" />
-		<None Include="UX\node_modules\.bin\terser.ps1" />
-		<None Include="UX\node_modules\.bin\tsc" />
-		<None Include="UX\node_modules\.bin\tsc.cmd" />
-		<None Include="UX\node_modules\.bin\tsc.ps1" />
-		<None Include="UX\node_modules\.bin\tsserver" />
-		<None Include="UX\node_modules\.bin\tsserver.cmd" />
-		<None Include="UX\node_modules\.bin\tsserver.ps1" />
-		<None Include="UX\node_modules\.bin\update-browserslist-db" />
-		<None Include="UX\node_modules\.bin\update-browserslist-db.cmd" />
-		<None Include="UX\node_modules\.bin\update-browserslist-db.ps1" />
-		<None Include="UX\node_modules\.bin\webpack" />
-		<None Include="UX\node_modules\.bin\webpack-cli" />
-		<None Include="UX\node_modules\.bin\webpack-cli.cmd" />
-		<None Include="UX\node_modules\.bin\webpack-cli.ps1" />
-		<None Include="UX\node_modules\.bin\webpack.cmd" />
-		<None Include="UX\node_modules\.bin\webpack.ps1" />
-		<None Include="UX\node_modules\events\.github\FUNDING.yml" />
-		<None Include="UX\node_modules\fast-json-stable-stringify\.github\FUNDING.yml" />
-		<None Include="UX\node_modules\fast-uri\.github\.stale.yml" />
-		<None Include="UX\node_modules\fast-uri\.github\dependabot.yml" />
-		<None Include="UX\node_modules\fast-uri\.github\tests_checker.yml" />
-		<None Include="UX\node_modules\fast-uri\.github\workflows\ci.yml" />
-		<None Include="UX\node_modules\fast-uri\.github\workflows\package-manager-ci.yml" />
-		<None Include="UX\node_modules\function-bind\.github\FUNDING.yml" />
-		<None Include="UX\node_modules\function-bind\.github\SECURITY.md" />
-		<None Include="UX\node_modules\hasown\.github\FUNDING.yml" />
-		<None Include="UX\node_modules\json-schema-traverse\.github\FUNDING.yml" />
-		<None Include="UX\node_modules\json-schema-traverse\.github\workflows\build.yml" />
-		<None Include="UX\node_modules\json-schema-traverse\.github\workflows\publish.yml" />
-		<None Include="UX\node_modules\minimist\.github\FUNDING.yml" />
-		<None Include="UX\node_modules\resolve\.github\FUNDING.yml" />
-		<None Include="UX\node_modules\resolve\.github\INCIDENT_RESPONSE_PROCESS.md" />
-		<None Include="UX\node_modules\resolve\.github\THREAT_MODEL.md" />
-		<None Include="UX\node_modules\supports-preserve-symlinks-flag\.github\FUNDING.yml" />
-		<None Include="UX\node_modules\tsconfig-paths-webpack-plugin\.github\workflows\ci.yml" />
-		<None Include="UX\node_modules\tsconfig-paths-webpack-plugin\.husky\pre-commit" />
-		<None Include="UX\node_modules\wildcard\.github\workflows\build.yml" />
-	</ItemGroup>
-
-	<ItemGroup>
-		<Compile Update="Mert's ToolBox\Properties\Settings.Designer.cs">
-			<DesignTimeSharedInput>True</DesignTimeSharedInput>
-			<AutoGen>True</AutoGen>
-			<DependentUpon>Settings.settings</DependentUpon>
-		</Compile>
-		<Compile Update="Properties\Settings.Designer.cs">
-		  <DesignTimeSharedInput>True</DesignTimeSharedInput>
-		  <AutoGen>True</AutoGen>
-		  <DependentUpon>Settings.settings</DependentUpon>
-		</Compile>
-	</ItemGroup>
-
-	<ItemGroup>
-		<None Update="Mert's ToolBox\Properties\Settings.settings">
-			<Generator>SettingsSingleFileGenerator</Generator>
-			<LastGenOutput>Settings.Designer.cs</LastGenOutput>
-		</None>
-		<None Update="Properties\Settings.settings">
-		  <Generator>SettingsSingleFileGenerator</Generator>
-		  <LastGenOutput>Settings.Designer.cs</LastGenOutput>
-		</None>
-	</ItemGroup>
-
-	<!-- 1) Build frontend before C# build -->
-	<Target Name="BuildFrontendForDeploy" AfterTargets="RunModPostProcessor" BeforeTargets="DeployWIP">
+	<!-- 1) Build frontend -->
+	<Target Name="BuildFrontendForDeploy" BeforeTargets="DeployWIP">
 		<Message Text="Running frontend build (npm run build)..." Importance="high" />
 		<Exec Command="npm run build" WorkingDirectory="$(MSBuildProjectDirectory)\UX" />
 	</Target>
 
 	<!-- 2) Copy frontend root files (.mjs / .css) from ui-dist to OutDir -->
-	<Target Name="CopyFrontendRootToOutDir" BeforeTargets="DeployWIP" Condition="Exists('UX\ui-dist')">
+	<Target Name="CopyFrontendRootToOutDir" AfterTargets="BuildFrontendForDeploy" BeforeTargets="DeployWIP">
 		<ItemGroup>
-			<FrontendRootFiles Include="UX\ui-dist\*.mjs" />
-			<FrontendRootFiles Include="UX\ui-dist\*.css" />
+			<FrontendRootFiles Include="UX\ui-dist\*.mjs;UX\ui-dist\*.css" />
 		</ItemGroup>
-
-		<Message Text="Copying frontend root files to $(OutDir)" Importance="high" />
-		<Copy SourceFiles="@(FrontendRootFiles)" DestinationFiles="@(FrontendRootFiles->'$(OutDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+		<Message Text="Copying frontend root files to $(OutDir)" Importance="high" Condition="@(FrontendRootFiles) != ''" />
+		<Copy SourceFiles="@(FrontendRootFiles)" DestinationFiles="@(FrontendRootFiles->'$(OutDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" Condition="@(FrontendRootFiles) != ''" />
 	</Target>
 
 	<!-- 3) Copy generated images folder (svg/png/etc) from ui-dist to OutDir -->
-	<Target Name="CopyFrontendImagesToOutDir" BeforeTargets="DeployWIP" Condition="Exists('UX\ui-dist\icons')">
+	<Target Name="CopyFrontendImagesToOutDir" AfterTargets="BuildFrontendForDeploy" BeforeTargets="DeployWIP">
 		<ItemGroup>
 			<FrontendImages Include="UX\ui-dist\icons\**\*.*" />
 		</ItemGroup>
-		<Message Text="Copying frontend icons to $(OutDir)\icons" Importance="high" />
-		<Copy SourceFiles="@(FrontendImages)" DestinationFiles="@(FrontendImages->'$(OutDir)icons\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+		<Message Text="Copying frontend icons to $(OutDir)\icons" Importance="high" Condition="@(FrontendImages) != ''" />
+		<Copy SourceFiles="@(FrontendImages)" DestinationFiles="@(FrontendImages->'$(OutDir)icons\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" Condition="@(FrontendImages) != ''" />
 	</Target>
 
 </Project>
