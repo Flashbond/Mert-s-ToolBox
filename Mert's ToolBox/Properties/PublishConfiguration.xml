@@ -12,6 +12,20 @@
 	<LongDescription>
 		One tool to shape them all.
 
+		# New Tool! Quick Span
+		**Quick Span** is a new tool in Mert's ToolBox that generates elevated spans, overpasses, and underpasses from parametric ramp lengths, span length, and elevation—complete with eased entry/exit transitions so you can place ready-to-build road geometry onto terrain in one go.
+
+		## Key Features
+		* **Parametric Span &amp; Ramp Controls:** Independently adjust Ramp 1, Ramp 2, Span Length, and Span Elevation with selectable step sizes, automatic slope-aware minimum ramp enforcement, and live elevation/snapping integration.
+		* **Parallel Mode Sync:** Mirrors vanilla `NetTool` parallel settings (unit offset, and side-flip logic) directly into the stamp preview while preserving your existing `NetTool` preferences when you exit.
+		* **Alternating One-Way Lanes:** Replaces legacy direction flipping with Grid-style alternating support on eligible one-way roads so parallel copies can run in opposing directions.
+		* **Eased Transitions &amp; Entry Lift:** Builds smooth entry/exit curves with constant-slope straight segments and adjustable end-lift tuning to reduce harsh ground excavation at ramp thresholds.
+		* **Presets &amp; Undo/Redo:** Save, load, and delete per-road presets, and step back or forward through parameter changes with built-in undo/redo support[cite: 1, 2, 4, 5, 7].
+
+
+		# New Feature
+		* Now you can switch between different road types when any tool is active.
+		
 		# Now Anarchy is not a requirement for Procedural Helix
 		The Helix tool can now be used without Anarchy. A new **Building Mode** row at the top of the Helix panel lets you choose how your helix is built:
 
@@ -72,7 +86,7 @@
 		**River-mochi** - follow ups, tech feedbacks, testing
 		**StarQ** - tech feedbacks, testing
 
-		# Community & Feedback
+		# Community &amp; Feedback
 		**Official Discussion Hub:** Please join the conversation and share your feedback on my official Paradox Plaza forum thread. I’d love to hear your thoughts and ideas.
 		**Where to reach me:**
 		- 💬 **Reddit:** Post your screenshots or feedback on r/CitiesSkylines and tag me or send a DM to ***/u/EmotionalCourse6266***
@@ -100,7 +114,7 @@
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/merts-perfect-circle-feedback-suggestions-bug-reports.1911521/" />
 
 	<!--Version of the mod-->
-	<ModVersion Value="1.1.0" />
+	<ModVersion Value="1.2.0" />
 
 	<!--Recommended version of the base game to use the mod-->
 	<GameVersion Value="1.7.*" />
@@ -113,9 +127,9 @@
 
 	<!--Change log for new version-->
 	<ChangeLog>
-		* Lane Culling fix removed: The issue is now resolved in 1.7.0f1 game patch.
-		* Improved Flatten System.
-		* Tested with game patch 1.7.0f1.
+		* New tool added: Quick Span.
+		* Switching between road type support when the tool is open.
+		* Temproray patch for conflict with Advanced Line Tool.
 	</ChangeLog>
 
 	<!--External links-->

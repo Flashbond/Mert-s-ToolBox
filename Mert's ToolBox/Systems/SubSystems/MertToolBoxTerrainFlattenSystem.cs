@@ -15,7 +15,6 @@ using Unity.Entities;
 using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
-using Color = UnityEngine.Color;
 using GameNetConnectedEdge = Game.Net.ConnectedEdge;
 using GameNetCurve = Game.Net.Curve;
 using GameNetEdge = Game.Net.Edge;

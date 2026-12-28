@@ -286,6 +286,14 @@ namespace MertsToolBox
                 objectSubNets = m_RuntimeStamp.AddComponent<ObjectSubNets>();
 
             objectSubNets.m_SubNets = generatedSubNets;
+            if (generatedSubNets == null || generatedSubNets.Length == 0)
+                return false;
+
+            for (int i = 0; i < generatedSubNets.Length; i++)
+            {
+                if (generatedSubNets[i] == null)
+                    return false;
+            }
 
             ApplyCostMetadata(m_RuntimeStamp, generatedSubNets, roadPrefab, costElevation);
 
@@ -485,6 +493,184 @@ namespace MertsToolBox
             NetPrefab current = TryGetCurrentSelectedRoadPrefab();
 
             return IsPierLikePrefab(current);
+        }
+        #endregion
+        #region Parallel Mode Helpers (NetToolSystem Mirror)
+        private int m_LastParallelCount = 0;
+        private float m_LastParallelOffset = 0f;
+        private bool m_LastParallelSwitchSide = false;
+        private bool m_LastLeftHandTraffic = false;
+        private bool m_ParallelStateInitialized = false;
+        private const float k_MaxParallelGapUnits = 12f;
+        private static float s_ParallelGapUnits = -1f;
+
+        public float GetParallelOffsetUnits()
+        {
+            if (s_ParallelGapUnits > 0f)
+                return s_ParallelGapUnits;
+
+            try
+            {
+                if (m_NetToolSystem == null)
+                    return 0f;
+
+                return math.min(m_NetToolSystem.parallelOffset, k_MaxParallelGapUnits);
+            }
+            catch
+            {
+                return 0f;
+            }
+        }
+
+        public int GetParallelCount()
+        {
+            try
+            {
+                if (m_NetToolSystem == null)
+                    return 0;
+
+                return math.max(0, m_NetToolSystem.parallelCount);
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
+        public bool GetParallelSwitchSide()
+        {
+            try
+            {
+                if (m_NetToolSystem == null)
+                    return false;
+
+                return m_NetToolSystem.parallelSwitchSide;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public bool IsLeftHandTrafficEnabled()
+        {
+            try
+            {
+                var cityConfig = World.GetExistingSystemManaged<Game.City.CityConfigurationSystem>();
+                return cityConfig != null && cityConfig.leftHandTraffic;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Vanilla UpdateCourse() mantigindaki XOR kuralini yansitir:
+        /// true  => sag/pozitif taraf (+X yerel)
+        /// false => sol/negatif taraf (-X yerel)
+        /// </summary>
+        public bool GetParallelPositiveSide()
+        {
+            return IsLeftHandTrafficEnabled() != GetParallelSwitchSide();
+        }
+
+        public bool IsParallelModeActive()
+        {
+            return GetParallelCount() > 0 && math.abs(GetParallelOffsetUnits()) > 0.001f;
+        }
+
+        protected bool PollParallelStateChanged()
+        {
+            int count = GetParallelCount();
+            float offset = GetParallelOffsetUnits();
+            bool switchSide = GetParallelSwitchSide();
+            bool lht = IsLeftHandTrafficEnabled();
+
+            if (!m_ParallelStateInitialized)
+            {
+                m_LastParallelCount = count;
+                m_LastParallelOffset = offset;
+                m_LastParallelSwitchSide = switchSide;
+                m_LastLeftHandTraffic = lht;
+                m_ParallelStateInitialized = true;
+                return false;
+            }
+
+            bool changed =
+                count != m_LastParallelCount ||
+                math.abs(offset - m_LastParallelOffset) > 0.0001f ||
+                switchSide != m_LastParallelSwitchSide ||
+                lht != m_LastLeftHandTraffic;
+
+            if (changed)
+            {
+                m_LastParallelCount = count;
+                m_LastParallelOffset = offset;
+                m_LastParallelSwitchSide = switchSide;
+                m_LastLeftHandTraffic = lht;
+            }
+
+            return changed;
+        }
+
+        public void ToggleParallelModeFromUi()
+        {
+            try
+            {
+                if (m_NetToolSystem == null)
+                    return;
+
+                bool enable = m_NetToolSystem.parallelCount == 0;
+                m_NetToolSystem.parallelCount = enable ? 1 : 0;
+
+                if (enable && math.abs(m_NetToolSystem.parallelOffset) < 0.001f)
+                    m_NetToolSystem.parallelOffset = 1f;
+
+                m_LastParallelCount = GetParallelCount();
+                m_ParallelStateInitialized = true;
+                MarkRuntimeStampChanged();
+                QueuePreviewRebuild();
+            }
+            catch { }
+        }
+
+        public void SetParallelOffsetStepFromUi(float deltaUnits)
+        {
+            try
+            {
+                if (m_NetToolSystem == null)
+                    return;
+
+                float current = GetParallelOffsetUnits();
+                float next = math.clamp(current + deltaUnits, 1f, k_MaxParallelGapUnits);
+                if (math.abs(next - current) < 0.0001f)
+                    return;
+
+                s_ParallelGapUnits = next;
+                m_NetToolSystem.parallelOffset = next; // vanilla'nin uzerine de yaz
+                m_LastParallelOffset = next;
+                m_ParallelStateInitialized = true;
+                MarkRuntimeStampChanged();
+                QueuePreviewRebuild();
+            }
+            catch { }
+        }
+
+        public void ToggleParallelSwitchSideFromUi()
+        {
+            try
+            {
+                if (m_NetToolSystem == null)
+                    return;
+
+                m_NetToolSystem.parallelSwitchSide = !m_NetToolSystem.parallelSwitchSide;
+                m_LastParallelSwitchSide = GetParallelSwitchSide();
+                m_ParallelStateInitialized = true;
+                MarkRuntimeStampChanged();
+                QueuePreviewRebuild();
+            }
+            catch { }
         }
         #endregion
 

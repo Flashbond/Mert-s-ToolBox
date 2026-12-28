@@ -1,6 +1,5 @@
-using System;
+﻿using System;
 using Game.Prefabs;
-using MertsToolBox.Systems;
 using Unity.Entities;
 
 namespace MertsToolBox.Management
@@ -9,20 +8,7 @@ namespace MertsToolBox.Management
     {
         public static bool IsAnyCustomToolOpen()
         {
-            var world = World.DefaultGameObjectInjectionWorld;
-            if (world == null)
-                return false;
-
-            return IsEnabled<ShapeToolSystem>(world) ||
-                   IsEnabled<HelixToolSystem>(world) ||
-                   IsEnabled<SoftBlockToolSystem>(world) ||
-                   IsEnabled<GridToolSystem>(world);
-        }
-
-        private static bool IsEnabled<T>(World world)
-            where T : MertBaseToolSystem
-        {
-            var tool = world.GetExistingSystemManaged<T>();
+            MertBaseToolSystem tool = MertToolState.ActiveTool;
             return tool != null && tool.ToolEnabled;
         }
 

@@ -1,5 +1,6 @@
-using Game.Prefabs;
+﻿using Game.Prefabs;
 using MertsToolBox.Management;
+using Unity.Entities;
 
 namespace MertsToolBox
 {
@@ -45,6 +46,60 @@ namespace MertsToolBox
 
             OnToolDeactivated();
             ExecuteGracefulExit(exitMode);
+        }
+
+        private bool m_IsRefreshingRoad;
+
+        /// <summary>
+        /// Araç açık kalarak bu yola geçilebilir mi? Yol aynı sekmede olmalı ve araca uymalı.
+        /// </summary>
+        public bool CanHostRoad(NetPrefab road)
+        {
+            if (road == null || !IsStandardRoadPrefab(road))
+                return false;
+
+            // Farklı sekme veya kategorideki bir yol seçilirse araç kapanır.
+            Entity currentTab = ResolveCategoryFromRoadPrefab(MertToolState.LaunchRoadPrefab);
+            if (currentTab == Entity.Null || ResolveCategoryFromRoadPrefab(road) != currentTab)
+                return false;
+
+            if (IsTrackLikePrefab(road))
+                return ToolId == "SoftBlock";
+
+            if (IsPierLikePrefab(road))
+                return ToolId == "Helix";
+
+            return true;
+        }
+
+        /// <summary>
+        /// Vanilla yeni yolu seçtikten sonra mührü o yolla yeniden kurar.
+        /// </summary>
+        public void RefreshAfterRoadChange()
+        {
+            if (!ToolEnabled || m_IsRefreshingRoad)
+                return;
+
+            NetPrefab road = TryGetCurrentSelectedRoadPrefab();
+
+            if (!IsCurrentPrefabValid() || !CanHostRoad(road))
+            {
+                RequestDisable(ToolExitMode.VanillaToolbarClear);
+                return;
+            }
+
+            try
+            {
+                m_IsRefreshingRoad = true;
+
+                CaptureLaunchRestoreContext();
+                m_CurrentRoadWidth = GetOrCreateRoadWidth(road);
+                PrimeAndShowPreviewOnEnable();
+            }
+            finally
+            {
+                m_IsRefreshingRoad = false;
+            }
         }
         #endregion
     }

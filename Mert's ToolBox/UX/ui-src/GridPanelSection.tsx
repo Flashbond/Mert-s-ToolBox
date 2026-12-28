@@ -206,7 +206,7 @@ export const GridPanelSection = () => {
                     tooltip={
                         !isOneWaySupported
                             ? "REQUIRES ONE-WAY ROAD"
-                            : (isAlternating ? "Parallel road directions alternate" : "Parallel roads heads the same direction")
+                            : (isAlternating ? "Parallel road directions alternate" : "Parallel roads head the same direction")
                     }
                     focusKey={VanillaResolver.instance.FOCUS_DISABLED}
                     onSelect={() => trigger("MertsToolBox", "GridToggleAlternating")}

@@ -1,4 +1,4 @@
-using Game.Prefabs;
+﻿using Game.Prefabs;
 using Game.UI.InGame;
 using HarmonyLib;
 using MertsToolBox.Management;
@@ -29,6 +29,10 @@ public static class MertToolbarClearController
             return true;
 
         if (MertToolState.ControlledSelectAssetReplay)
+            return true;
+
+        // Yol değişimi sırasında vanilla'nın kendi temizlemesi aracı kapatmasın.
+        if (MertToolState.RoadSwapDepth > 0)
             return true;
 
         if (!MertToolbarHandoffMemory.IsAnyCustomToolOpen())

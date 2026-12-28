@@ -1,4 +1,4 @@
-using Game.Prefabs;
+﻿using Game.Prefabs;
 using Game.UI.InGame;
 using HarmonyLib;
 using MertsToolBox.Core;
@@ -48,8 +48,10 @@ namespace MertsToolBox.Management.Patches
         public static bool Prepare() =>
             MertPatchGuard.TargetExists(nameof(SelectAsset_CustomToolAbortPatch), typeof(ToolbarUISystem), "SelectAsset", new[] { typeof(Entity), typeof(bool) });
 
-        public static void Prefix(Entity assetEntity, bool updateTool)
+        public static void Prefix(Entity assetEntity, out bool __state)
         {
+            __state = false;
+
             if (s_Failed)
                 return;
 
@@ -64,16 +66,45 @@ namespace MertsToolBox.Management.Patches
                 if (assetEntity == Entity.Null)
                     return;
 
-                if (!MertToolbarHandoffMemory.IsSupportedNetPrefab(assetEntity, out _))
+                if (!MertToolbarHandoffMemory.IsSupportedNetPrefab(assetEntity, out NetPrefab road))
                     return;
 
-                MertToolState.ActiveTool?.RequestDisable(ToolExitMode.VanillaToolbarClear);
+                if (MertToolState.ActiveTool.CanHostRoad(road))
+                {
+                    MertToolState.RoadSwapDepth++;
+                    __state = true;
+                    return;
+                }
+
+                MertToolState.ActiveTool.RequestDisable(ToolExitMode.VanillaToolbarClear);
             }
             catch (Exception e)
             {
                 s_Failed = true;
                 MertPatchGuard.ReportFailure(nameof(SelectAsset_CustomToolAbortPatch), e);
             }
+        }
+
+        public static void Postfix(bool __state)
+        {
+            if (s_Failed || !__state)
+                return;
+
+            try
+            {
+                MertToolState.ActiveTool?.RefreshAfterRoadChange();
+            }
+            catch (Exception e)
+            {
+                s_Failed = true;
+                MertPatchGuard.ReportFailure(nameof(SelectAsset_CustomToolAbortPatch), e);
+            }
+        }
+
+        public static void Finalizer(bool __state)
+        {
+            if (__state)
+                MertToolState.RoadSwapDepth--;
         }
     }
 
@@ -96,6 +127,9 @@ namespace MertsToolBox.Management.Patches
                     return true;
 
                 if (MertToolState.ControlledSelectAssetReplay)
+                    return true;
+
+                if (MertToolState.RoadSwapDepth > 0)
                     return true;
 
                 if (!MertToolbarHandoffMemory.IsAnyCustomToolOpen())

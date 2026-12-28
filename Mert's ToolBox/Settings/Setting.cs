@@ -18,7 +18,8 @@ namespace MertsToolBox.Settings
         TAB_ROUNDABOUT,
         TAB_HELIX,
         TAB_SOFTBLOCK,
-        TAB_GRID
+        TAB_GRID,
+        TAB_QUICKSPAN
     )]
     [SettingsUIGroupOrder(GROUP_KEYBINDS, GROUP_DEFAULTS, GROUP_CONTROLS)]
     public class ToolBoxSettings : ModSetting
@@ -29,6 +30,7 @@ namespace MertsToolBox.Settings
         public const string TAB_HELIX = "Procedural Helix";
         public const string TAB_SOFTBLOCK = "Soft Block";
         public const string TAB_GRID = "Smart Grid";
+        public const string TAB_QUICKSPAN = "Quick Span";
 
         public const string GROUP_KEYBINDS = "Key Bindings";
         public const string GROUP_DEFAULTS = "Defaults";
@@ -62,6 +64,11 @@ namespace MertsToolBox.Settings
         private int m_DefaultColumns = 2;
         private int m_DefaultRows = 2;
 
+        private float m_DefaultQuickSpanRampLength = 50f;
+        private float m_DefaultQuickSpanSpanLength = 48f;
+        private float m_DefaultQuickSpanElevation = 10f;
+        private bool m_UseCtrlWheelForQuickSpanElevationAdjustment = false;
+
         public event Action<int, int> OnToolParametersChanged;
         public event Action OnSuppressCrosswalkChanged;
         public event Action OnSuppressTrafficLightsChanged;
@@ -73,7 +80,7 @@ namespace MertsToolBox.Settings
         // General
         // -------------------------
         [SettingsUISection(TAB_GENERAL, GROUP_KEYBINDS)]
-        [SettingsUIKeyboardBinding(BindingKeyboard.C, OpenShapeTool, ctrl: true)]
+        [SettingsUIKeyboardBinding(BindingKeyboard.P, OpenShapeTool, ctrl: true)]
         public ProxyBinding OpenShapeToolKey { get; set; }
 
         [SettingsUISection(TAB_GENERAL, GROUP_KEYBINDS)]
@@ -81,7 +88,7 @@ namespace MertsToolBox.Settings
         public ProxyBinding OpenHelixToolKey { get; set; }
 
         [SettingsUISection(TAB_GENERAL, GROUP_KEYBINDS)]
-        [SettingsUIKeyboardBinding(BindingKeyboard.S, OpenSoftBlockTool, ctrl: true)]
+        [SettingsUIKeyboardBinding(BindingKeyboard.B, OpenSoftBlockTool, ctrl: true)]
         public ProxyBinding OpenSoftBlockToolKey { get; set; }
 
         [SettingsUISection(TAB_GENERAL, GROUP_KEYBINDS)]
@@ -276,7 +283,7 @@ namespace MertsToolBox.Settings
             }
         }
 
-        [SettingsUISection(TAB_GRID, GROUP_DEFAULTS)]
+        [SettingsUISection(TAB_GRID, GROUP_CONTROLS)]
         [SettingsUISlider(min = 1, max = 48, step = 1)]
         public int DefaultBlockLengthU
         {
@@ -334,6 +341,66 @@ namespace MertsToolBox.Settings
             }
         }
 
+        // -------------------------
+        // Quick Span
+        // -------------------------
+        [SettingsUISection(TAB_QUICKSPAN, GROUP_DEFAULTS)]
+        [SettingsUISlider(min = 8f, max = 320, step = 1f)]
+        public float DefaultQuickSpanRampLength
+        {
+            get => m_DefaultQuickSpanRampLength;
+            set
+            {
+                float clamped = Math.Clamp(value, 8f, 320);
+                if (Math.Abs(m_DefaultQuickSpanRampLength - clamped) < 0.0001f) return;
+
+                m_DefaultQuickSpanRampLength = clamped;
+                OnToolParametersChanged?.Invoke(5, 1);
+            }
+        }
+
+        [SettingsUISection(TAB_QUICKSPAN, GROUP_DEFAULTS)]
+        [SettingsUISlider(min = 8f, max = 320, step = 1f)]
+        public float DefaultQuickSpanSpanLength
+        {
+            get => m_DefaultQuickSpanSpanLength;
+            set
+            {
+                float clamped = Math.Clamp(value, 8f, 320);
+                if (Math.Abs(m_DefaultQuickSpanSpanLength - clamped) < 0.0001f) return;
+
+                m_DefaultQuickSpanSpanLength = clamped;
+                OnToolParametersChanged?.Invoke(5, 2);
+            }
+        }
+
+        [SettingsUISection(TAB_QUICKSPAN, GROUP_DEFAULTS)]
+        [SettingsUISlider(min = -50f, max = 50f, step = 5f)]
+        public float DefaultQuickSpanElevation
+        {
+            get => m_DefaultQuickSpanElevation;
+            set
+            {
+                float clamped = Math.Clamp(value, -50f, 50f);
+                if (Math.Abs(m_DefaultQuickSpanElevation - clamped) < 0.0001f) return;
+
+                m_DefaultQuickSpanElevation = clamped;
+                OnToolParametersChanged?.Invoke(5, 3);
+            }
+        }
+
+        [SettingsUISection(TAB_QUICKSPAN, GROUP_CONTROLS)]
+        public bool UseCtrlWheelForQuickSpanElevationAdjustment
+        {
+            get => m_UseCtrlWheelForQuickSpanElevationAdjustment;
+            set
+            {
+                if (m_UseCtrlWheelForQuickSpanElevationAdjustment == value) return;
+
+                m_UseCtrlWheelForQuickSpanElevationAdjustment = value;
+            }
+        }
+
         public override void SetDefaults()
         {
             m_SuppressCrosswalks = false;
@@ -356,6 +423,11 @@ namespace MertsToolBox.Settings
             m_DefaultBlockLengthU = 6;
             m_DefaultColumns = 2;
             m_DefaultRows = 2;
+
+            m_DefaultQuickSpanRampLength = 50f;
+            m_DefaultQuickSpanSpanLength = 48f;
+            m_DefaultQuickSpanElevation = 10f;
+            m_UseCtrlWheelForQuickSpanElevationAdjustment = false;
         }
     }
 }

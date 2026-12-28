@@ -107,7 +107,7 @@ namespace MertsToolBox
         /// highest terrain corner, instead of averaging + tilting it to match local slope
         /// (confirmed via decompiled AdjustPosition: without HasBase, it 4-corner-samples the
         /// object's ObjectGeometryData.m_Bounds and builds a LookRotationSafe tilt from the
-        /// local gradient - the source of the "engebeli" look on grid/ring shapes). Off, the
+        /// local gradient - the source of the rugged look on grid/ring shapes). Off, the
         /// flag is cleared and vanilla's default terrain-adaptive tilt returns.
         /// </summary>
         private void ApplyFlattenModeToEntity(Entity targetEntity)
@@ -115,11 +115,11 @@ namespace MertsToolBox
             if (targetEntity == Entity.Null || !EntityManager.Exists(targetEntity)) return;
 
             if (!EntityManager.TryGetComponent(targetEntity, out ObjectGeometryData geometryData)) return;
-
+    
             Game.Objects.GeometryFlags newFlags = MertToolState.FlattenGeometryEnabled
                 ? geometryData.m_Flags | Game.Objects.GeometryFlags.HasBase
                 : geometryData.m_Flags & ~Game.Objects.GeometryFlags.HasBase;
-
+   
             if (newFlags == geometryData.m_Flags)
                 return;
 
@@ -495,7 +495,7 @@ namespace MertsToolBox
             m_PendingObjectToolHandoff = false;
             m_PendingHandoffStamp = null;
         }
-        private void MarkRuntimeStampChanged()
+        protected void MarkRuntimeStampChanged()
         {
             m_RuntimeStampRevision++;
         }

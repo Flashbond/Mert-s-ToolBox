@@ -1,10 +1,11 @@
-using Colossal.UI.Binding;
+﻿using Colossal.UI.Binding;
 using Game.Input;
 using Game.Prefabs;
 using Game.Tools;
 using Game.UI;
 using MertsToolBox.Core;
 using MertsToolBox.Management;
+using MertsToolBox.Management.Patches;
 using MertsToolBox.Settings;
 using MertsToolBox.Systems;
 using MertsToolBox.UI;
@@ -16,6 +17,7 @@ using System.Globalization;
 using System.Linq;
 using Unity.Entities;
 using UnityEngine.Scripting;
+
 
 namespace MertsToolBox
 {
@@ -29,6 +31,7 @@ namespace MertsToolBox
         private HelixToolSystem m_Helix;
         private SoftBlockToolSystem m_SoftBlock;
         private GridToolSystem m_Grid;
+        private QuickSpanToolSystem m_QuickSpan;
 
         private MertMutableBinding<string> m_ToolListBinding;
         private NetPrefab m_LastToolListPrefab;
@@ -38,6 +41,7 @@ namespace MertsToolBox
         private string m_LastActiveToolPipe = "None|None";
         private MertMutableBinding<string> m_PresetListBinding;
         private string m_LastToolListPipe = "";
+        private bool m_RunOnce = true;
 
         private ProxyAction m_OpenShapeToolAction;
         private ProxyAction m_OpenHelixToolAction;
@@ -102,6 +106,7 @@ namespace MertsToolBox
             m_Helix = World.GetOrCreateSystemManaged<HelixToolSystem>();
             m_SoftBlock = World.GetOrCreateSystemManaged<SoftBlockToolSystem>();
             m_Grid = World.GetOrCreateSystemManaged<GridToolSystem>();
+            m_QuickSpan = World.GetOrCreateSystemManaged<QuickSpanToolSystem>();
 
             if (m_ToolSystem != null)
                 m_ToolSystem.EventToolChanged += OnToolChanged;
@@ -132,8 +137,13 @@ namespace MertsToolBox
         {
             base.OnUpdate();
 
-            MertToolState.HasReleasedStaleObjectToolThisFrame = false;
+            if (m_RunOnce)
+            {
+                LineToolModeRow_CompatPatch.TryApply();
+                m_RunOnce = false;
+            }
 
+            MertToolState.HasReleasedStaleObjectToolThisFrame = false;
             if (!MertToolState.ControlledClearSelectionReplay &&
                 !MertToolState.ControlledSelectAssetReplay &&
                 !MertToolState.ControlledSelectCategoryReplay)
@@ -150,6 +160,7 @@ namespace MertsToolBox
         [Preserve]
         protected override void OnDestroy()
         {
+            LineToolModeRow_CompatPatch.Remove();
             if (m_ToolSystem != null)
             {
                 m_ToolSystem.EventToolChanged -= OnToolChanged;
@@ -324,6 +335,49 @@ namespace MertsToolBox
             AddUpdateBinding(new MertPolledBinding<bool>(ModId, "GridIsOneWaySupported",
                 () => m_Grid?.IsCurrentPrefabValidForOneWayPattern() ?? false));
 
+            // QuickSpan Bindings
+            AddUpdateBinding(new MertPolledBinding<float>(ModId, "QuickSpanRamp1Length",
+                () => m_QuickSpan?.GetRamp1Length() ?? 50f));
+            AddUpdateBinding(new MertPolledBinding<float>(ModId, "QuickSpanRamp2Length",
+                () => m_QuickSpan?.GetRamp2Length() ?? 50f));
+            AddUpdateBinding(new MertPolledBinding<float>(ModId, "QuickSpanSpanLength",
+                () => m_QuickSpan?.GetSpanLength() ?? 48f));
+            AddUpdateBinding(new MertPolledBinding<float>(ModId, "QuickSpanRampLengthStepValue",
+                () => m_QuickSpan?.GetRampLengthStepSize() ?? 8f));
+            AddUpdateBinding(new MertPolledBinding<float>(ModId, "QuickSpanSpanLengthStepValue",
+                () => m_QuickSpan?.GetSpanLengthStepSize() ?? 8f));
+            AddUpdateBinding(new MertPolledBinding<float>(ModId, "QuickSpanSpanElevation",
+                () => m_QuickSpan?.GetSpanElevation() ?? 10f));
+            AddBinding(new ValueBinding<float[]>(
+                ModId,
+                "QuickSpanLengthStepArray",
+                m_QuickSpan?.m_LengthSteps,
+                new ArrayWriter<float>()
+            ));
+            AddUpdateBinding(new MertPolledBinding<float>(ModId, "QuickSpanHeightStepValue",
+                () => m_QuickSpan?.GetHeightStepSize() ?? 2.5f));
+            AddBinding(new ValueBinding<float[]>(
+                ModId,
+                "QuickSpanHeightStepArray",
+                m_QuickSpan?.m_HeightSteps,
+                new ArrayWriter<float>()
+            ));
+            AddUpdateBinding(new MertPolledBinding<bool>(ModId, "QuickSpanIsOneWaySupported",
+                () => m_QuickSpan?.IsCurrentPrefabValidForOneWayPattern() ?? false));
+            AddUpdateBinding(new MertPolledBinding<bool>(ModId, "SpanAlternating",
+                 () => m_QuickSpan?.GetIsAlternating() ?? false, false));
+            // Parallel Mirror Bindings (QuickSpan Only / NetToolSystem Sync)
+            AddUpdateBinding(new MertPolledBinding<bool>(ModId, "ParallelActive",
+                () => (m_QuickSpan?.ToolEnabled == true) && (m_QuickSpan.IsParallelModeActive()), false));
+            AddUpdateBinding(new MertPolledBinding<int>(ModId, "ParallelCount",
+                () => (m_QuickSpan?.ToolEnabled == true) ? m_QuickSpan.GetParallelCount() : 0, 0));
+            AddUpdateBinding(new MertPolledBinding<float>(ModId, "ParallelOffsetUnits",
+                () => (m_QuickSpan?.ToolEnabled == true) ? m_QuickSpan.GetParallelOffsetUnits() : 0f, 0f));
+            AddUpdateBinding(new MertPolledBinding<bool>(ModId, "ParallelSwitchSide",
+                () => (m_QuickSpan?.ToolEnabled == true) && m_QuickSpan.GetParallelSwitchSide(), false));
+            AddUpdateBinding(new MertPolledBinding<bool>(ModId, "ParallelPositiveSide",
+                () => (m_QuickSpan?.ToolEnabled == true) ? m_QuickSpan.GetParallelPositiveSide() : true, true));
+
             // Direction Bindings
             AddUpdateBinding(new MertPolledBinding<bool>(ModId, "MainDirectionState",
                 () => GetEnabledTool()?.GetMainDirectionState() ?? true));
@@ -364,6 +418,8 @@ namespace MertsToolBox
                 () => Mod.settings != null && Mod.settings.UseCtrlWheelForHelixTurnAdjustment));
             AddUpdateBinding(new MertPolledBinding<bool>(ModId, "ShowSoftBlockCtrlWheelHint",
                 () => Mod.settings != null && Mod.settings.UseCtrlWheelForSoftBlockBorderRadius));
+            AddUpdateBinding(new MertPolledBinding<bool>(ModId, "ShowQuickSpanCtrlWheelHint",
+               () => Mod.settings != null && Mod.settings.UseCtrlWheelForQuickSpanElevationAdjustment));
 
             AddUpdateBinding(new MertPolledBinding<string>(ModId, "ActionStatusText",
                 () => GetActionStatusText(), ""));
@@ -386,6 +442,8 @@ namespace MertsToolBox
                     m_SoftBlock.SetToolState(true);
                 else if (toolId == m_Grid?.ToolId)
                     m_Grid.SetToolState(true);
+                else if (toolId == m_QuickSpan?.ToolId)
+                    m_QuickSpan.SetToolState(true);
             }));
 
             AddBinding(new TriggerBinding<float>(ModId, "ElevationStep",
@@ -411,7 +469,13 @@ namespace MertsToolBox
                 MertToolState.SuppressCrosswalks = !MertToolState.SuppressCrosswalks;
                 GetEnabledTool()?.QueuePreviewRebuild();
             }));
-
+            // Parallel Triggers (NetToolSystem Mirror)
+            AddBinding(new TriggerBinding(ModId, "ToggleParallelMode",
+                () => GetEnabledTool()?.ToggleParallelModeFromUi()));
+            AddBinding(new TriggerBinding<float>(ModId, "SetParallelOffsetStep",
+                (delta) => GetEnabledTool()?.SetParallelOffsetStepFromUi(delta)));
+            AddBinding(new TriggerBinding(ModId, "ToggleParallelSwitchSide",
+                () => GetEnabledTool()?.ToggleParallelSwitchSideFromUi()));
             // Flatten Trigger
             AddBinding(new TriggerBinding(ModId, "ToggleFlattenGeometry",
                 () => GetEnabledTool()?.QueueFlattenToggle()));
@@ -466,6 +530,20 @@ namespace MertsToolBox
             AddBinding(new TriggerBinding(ModId, "GridRowsDown", () => m_Grid?.QueueRowsChange(-1)));
             AddBinding(new TriggerBinding(ModId, "GridToggleAlternating", () => m_Grid?.QueueToggleAlternating()));
             AddBinding(new TriggerBinding(ModId, "GridToggleOrientation", () => m_Grid?.QueueToggleOrientation()));
+
+            // QuickSpan Triggers
+            AddBinding(new TriggerBinding(ModId, "SpanToggleAlternating", () => m_QuickSpan?.QueueToggleAlternating()));
+            AddBinding(new TriggerBinding(ModId, "QuickSpanRamp1Up", () => m_QuickSpan?.QueueRamp1Change(+1)));
+            AddBinding(new TriggerBinding(ModId, "QuickSpanRamp1Down", () => m_QuickSpan?.QueueRamp1Change(-1)));
+            AddBinding(new TriggerBinding(ModId, "QuickSpanRamp2Up", () => m_QuickSpan?.QueueRamp2Change(+1)));
+            AddBinding(new TriggerBinding(ModId, "QuickSpanRamp2Down", () => m_QuickSpan?.QueueRamp2Change(-1)));
+            AddBinding(new TriggerBinding(ModId, "QuickSpanSpanLengthUp", () => m_QuickSpan?.QueueSpanLengthChange(+1)));
+            AddBinding(new TriggerBinding(ModId, "QuickSpanSpanLengthDown", () => m_QuickSpan?.QueueSpanLengthChange(-1)));
+            AddBinding(new TriggerBinding(ModId, "QuickSpanSpanElevationUp", () => m_QuickSpan?.QueueSpanElevationChange(+1)));
+            AddBinding(new TriggerBinding(ModId, "QuickSpanSpanElevationDown", () => m_QuickSpan?.QueueSpanElevationChange(-1)));
+            AddBinding(new TriggerBinding<float>(ModId, "QuickSpanRampLengthStep", (val) => m_QuickSpan?.QueueSetRampLengthStep(val)));
+            AddBinding(new TriggerBinding<float>(ModId, "QuickSpanSpanLengthStep", (val) => m_QuickSpan?.QueueSetSpanLengthStep(val)));
+            AddBinding(new TriggerBinding<float>(ModId, "QuickSpanHeightStep", (val) => m_QuickSpan?.QueueSetHeightStep(val)));
 
             // Preset Triggers
             AddBinding(new CallBinding<string, bool>(ModId, "SavePreset", (toolId) =>
@@ -536,6 +614,7 @@ namespace MertsToolBox
             if (m_Helix != null && m_Helix.ToolEnabled) return m_Helix.GetElevationStepArray();
             if (m_SoftBlock != null && m_SoftBlock.ToolEnabled) return m_SoftBlock.GetElevationStepArray();
             if (m_Grid != null && m_Grid.ToolEnabled) return m_Grid.GetElevationStepArray();
+            if (m_QuickSpan != null && m_QuickSpan.ToolEnabled) return m_QuickSpan.GetElevationStepArray();
 
             return s_DefaultElevationSteps;
         }
@@ -549,6 +628,7 @@ namespace MertsToolBox
             m_Helix?.RequestDisable(exitMode);
             m_SoftBlock?.RequestDisable(exitMode);
             m_Grid?.RequestDisable(exitMode);
+            m_QuickSpan?.RequestDisable(exitMode);
         }
 
         /// <summary>
@@ -570,6 +650,7 @@ namespace MertsToolBox
             if (m_Helix != null && m_Helix.ToolId == toolId) return m_Helix;
             if (m_SoftBlock != null && m_SoftBlock.ToolId == toolId) return m_SoftBlock;
             if (m_Grid != null && m_Grid.ToolId == toolId) return m_Grid;
+            if (m_QuickSpan != null && m_QuickSpan.ToolId == toolId) return m_QuickSpan;
             return null;
         }
         private MertBaseToolSystem GetActiveCustomTool()
@@ -578,6 +659,7 @@ namespace MertsToolBox
             if (m_Helix != null && m_Helix.ToolEnabled) return m_Helix;
             if (m_SoftBlock != null && m_SoftBlock.ToolEnabled) return m_SoftBlock;
             if (m_Grid != null && m_Grid.ToolEnabled) return m_Grid;
+            if (m_QuickSpan != null && m_QuickSpan.ToolEnabled) return m_QuickSpan;
 
             return null;
         }
@@ -680,6 +762,8 @@ namespace MertsToolBox
                 next = $"{m_SoftBlock.ToolId}|{m_SoftBlock.ToolName}";
             else if (m_Grid != null && m_Grid.ToolEnabled)
                 next = $"{m_Grid.ToolId}|{m_Grid.ToolName}";
+            else if (m_QuickSpan != null && m_QuickSpan.ToolEnabled)
+                next = $"{m_QuickSpan.ToolId}|{m_QuickSpan.ToolName}";
 
             if (next == m_LastActiveToolPipe)
                 return m_LastActiveToolPipe;
@@ -727,6 +811,8 @@ namespace MertsToolBox
                     parts.Add($"{m_SoftBlock.ToolId}|{m_SoftBlock.ToolName}|{m_SoftBlock.ToolId}");
                 if (m_Grid != null)
                     parts.Add($"{m_Grid.ToolId}|{m_Grid.ToolName}|{m_Grid.ToolId}");
+                if (m_QuickSpan != null)
+                    parts.Add($"{m_QuickSpan.ToolId}|{m_QuickSpan.ToolName}|{m_QuickSpan.ToolId}");
 
                 next = string.Join(";", parts);
             }
@@ -740,6 +826,7 @@ namespace MertsToolBox
             if (m_Helix?.ToolEnabled == true) return m_Helix;
             if (m_SoftBlock?.ToolEnabled == true) return m_SoftBlock;
             if (m_Grid?.ToolEnabled == true) return m_Grid;
+            if (m_QuickSpan?.ToolEnabled == true) return m_QuickSpan;
 
             return null;
         }
@@ -759,7 +846,8 @@ namespace MertsToolBox
                 (m_Shape != null && m_Shape.IsCurrentPrefabValid()) ||
                 (m_Helix != null && m_Helix.IsCurrentPrefabValid()) ||
                 (m_SoftBlock != null && m_SoftBlock.IsCurrentPrefabValid()) ||
-                (m_Grid != null && m_Grid.IsCurrentPrefabValid());
+                (m_Grid != null && m_Grid.IsCurrentPrefabValid()) ||
+                (m_QuickSpan != null && m_QuickSpan.IsCurrentPrefabValid());
 
             if (!prefabValid)
             {
@@ -771,7 +859,8 @@ namespace MertsToolBox
                 (m_Shape != null && m_Shape.ToolEnabled) ||
                 (m_Helix != null && m_Helix.ToolEnabled) ||
                 (m_SoftBlock != null && m_SoftBlock.ToolEnabled) ||
-                (m_Grid != null && m_Grid.ToolEnabled);
+                (m_Grid != null && m_Grid.ToolEnabled) ||
+                (m_QuickSpan != null && m_QuickSpan.ToolEnabled);
 
             bool toolContextValid =
                 m_ToolSystem != null &&
@@ -810,6 +899,12 @@ namespace MertsToolBox
                        $"Length: {FormatSmart(m_Grid.GetCurrentBlockLengthU())}U - " +
                        $"Rows: {FormatSmart(m_Grid.GetCurrentRows())} - " +
                        $"Columns: {FormatSmart(m_Grid.GetCurrentColumns())}";
+            }
+            if (m_QuickSpan != null && m_QuickSpan.ToolEnabled)
+            {
+                return $"Overall Length: {FormatSmart(m_QuickSpan.GetOverallLength())}m - " +
+                       $"Span Length: {FormatSmart(m_QuickSpan.GetSpanLength())}m - " +
+                       $"Span Height: {FormatSmart(m_QuickSpan.GetSpanElevation())}m";
             }
             return string.Empty;
         }
@@ -864,6 +959,5 @@ namespace MertsToolBox
             return value.Replace("_", " ");
         }
         #endregion
-
     }
 }

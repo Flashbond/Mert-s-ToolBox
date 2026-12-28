@@ -263,6 +263,7 @@ namespace MertsToolBox.Systems
                 if (IsCurrentPrefabValidForOneWayPattern()) ToggleAlternating();
                 m_PendingToggleAlternating = false;
             }
+
             if (m_PendingToggleOrientation)
             {
                 if (IsCurrentPrefabValidForOneWayPattern()) ToggleOrientation();

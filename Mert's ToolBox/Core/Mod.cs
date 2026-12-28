@@ -41,9 +41,9 @@ namespace MertsToolBox.Core
             updateSystem.UpdateAt<HelixToolSystem>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<SoftBlockToolSystem>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<GridToolSystem>(SystemUpdatePhase.ToolUpdate);
+            updateSystem.UpdateAt<QuickSpanToolSystem>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAfter<MertToolBoxTerrainFlattenSystem, ObjectToolSystem>(SystemUpdatePhase.ToolUpdate);
       
-    
             updateSystem.UpdateAt<MertToolBoxUISystem>(SystemUpdatePhase.UIUpdate);
         
             updateSystem.UpdateBefore<MertPlacementGhostSuppressSystem, GenerateObjectsSystem>(SystemUpdatePhase.Modification1);

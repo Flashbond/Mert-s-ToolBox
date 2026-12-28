@@ -210,7 +210,7 @@ namespace MertsToolBox.UI
             bool apiChanged = false;
             foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
             {
-                Type type;
+                Type type; 
                 try
                 {
                     type = assembly.GetType(k_UISystemType, false);

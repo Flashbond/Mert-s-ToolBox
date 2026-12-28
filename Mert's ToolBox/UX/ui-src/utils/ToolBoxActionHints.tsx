@@ -9,6 +9,7 @@ const activeTool$ = bindValue<string>(moduleName, "ActiveTool", "None|None");
 const showShapeCtrlWheelHint$ = bindValue<boolean>(moduleName, "ShowShapeCtrlWheelHint", false);
 const showHelixCtrlWheelHint$ = bindValue<boolean>(moduleName, "ShowHelixCtrlWheelHint", false);
 const showSoftBlockCtrlWheelHint$ = bindValue<boolean>(moduleName, "ShowSoftBlockCtrlWheelHint", false);
+const showQuickSpanCtrlWheelHint$ = bindValue<boolean>(moduleName, "ShowQuickSpanCtrlWheelHint", false);
 const actionStatusText$ = bindValue<string>(moduleName, "ActionStatusText", "");
 const MPC_HINT_HOST_ATTR = "data-mpc-action-hint-root";
 
@@ -48,6 +49,7 @@ export const ToolBoxActionHints = () => {
     const showShapeCtrlWheelHint = useValue(showShapeCtrlWheelHint$) as boolean;
     const showHelixCtrlWheelHint = useValue(showHelixCtrlWheelHint$) as boolean;
     const showSoftBlockCtrlWheelHint = useValue(showSoftBlockCtrlWheelHint$) as boolean;
+    const showQuickSpanCtrlWheelHint = useValue(showQuickSpanCtrlWheelHint$) as boolean;
     const actionStatusText = useValue(actionStatusText$) as string;
     useEffect(() => {
         const syncHost = () => {
@@ -96,6 +98,11 @@ export const ToolBoxActionHints = () => {
                 actionText = "";
                 showCtrlWheelHint = false;
                 break;
+
+            case "QuickSpan":
+                actionText = "Span Height";
+                showCtrlWheelHint = showQuickSpanCtrlWheelHint;
+                break;
         }
 
         return (
@@ -131,6 +138,7 @@ export const ToolBoxActionHints = () => {
         showShapeCtrlWheelHint,
         showHelixCtrlWheelHint,
         showSoftBlockCtrlWheelHint,
+        showQuickSpanCtrlWheelHint,
         actionStatusText
     ]);
 

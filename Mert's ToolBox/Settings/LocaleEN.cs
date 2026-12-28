@@ -25,6 +25,7 @@ namespace MertsToolBox.Settings
                 { m_Settings.GetOptionTabLocaleID(ToolBoxSettings.TAB_HELIX), "Procedural Helix" },
                 { m_Settings.GetOptionTabLocaleID(ToolBoxSettings.TAB_SOFTBLOCK), "Soft Block" },
                 { m_Settings.GetOptionTabLocaleID(ToolBoxSettings.TAB_GRID), "Smart Grid" },
+                { m_Settings.GetOptionTabLocaleID(ToolBoxSettings.TAB_QUICKSPAN), "Quick Span" },
 
                 // --- Groups ---
                 { m_Settings.GetOptionGroupLocaleID(ToolBoxSettings.GROUP_KEYBINDS), "Global Shortcuts" },
@@ -119,6 +120,20 @@ namespace MertsToolBox.Settings
 
                 { m_Settings.GetOptionLabelLocaleID(nameof(ToolBoxSettings.DefaultRows)), "Rows" },
                 { m_Settings.GetOptionDescLocaleID(nameof(ToolBoxSettings.DefaultRows)), "Sets the default number of rows used by the Grid tool." },
+
+                // -------------------------
+                // Quick Span
+                // -------------------------
+                { m_Settings.GetOptionLabelLocaleID(nameof(ToolBoxSettings.DefaultQuickSpanRampLength)), "Default Ramp Length (m)" },
+{ m_Settings.GetOptionDescLocaleID(nameof(ToolBoxSettings.DefaultQuickSpanRampLength)), "Sets the default length used for both entry and exit ramps in Quick Span." },
+
+{ m_Settings.GetOptionLabelLocaleID(nameof(ToolBoxSettings.DefaultQuickSpanSpanLength)), "Default Span Length (m)" },
+{ m_Settings.GetOptionDescLocaleID(nameof(ToolBoxSettings.DefaultQuickSpanSpanLength)), "Sets the default elevated deck/span length used by Quick Span." },
+
+{ m_Settings.GetOptionLabelLocaleID(nameof(ToolBoxSettings.DefaultQuickSpanElevation)), "Default Span Height (m)" },
+{ m_Settings.GetOptionDescLocaleID(nameof(ToolBoxSettings.DefaultQuickSpanElevation)), "Sets the default elevation offset used by Quick Span." },
+                { m_Settings.GetOptionLabelLocaleID(nameof(ToolBoxSettings.UseCtrlWheelForQuickSpanElevationAdjustment)), "Use Ctrl+Wheel for Span Elevation adjustment" },
+                { m_Settings.GetOptionDescLocaleID(nameof(ToolBoxSettings.UseCtrlWheelForQuickSpanElevationAdjustment)), "Allows the Quick Span elevation to be adjusted with Ctrl+Mouse Wheel. Recommended to turn this off if it conflicts with another binding." },
             };
         }
 

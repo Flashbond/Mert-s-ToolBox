@@ -124,7 +124,7 @@ export const HelixPanelSection = () => {
 
     return (
         <div
-            className={`grid-panel-container`}
+            className={`helix-panel-container`}
             onMouseDown={(e) => { e.stopPropagation(); }}
             onContextMenu={(e) => { e.stopPropagation(); }}
             style={{ display: "flex", flexDirection: "column" }}

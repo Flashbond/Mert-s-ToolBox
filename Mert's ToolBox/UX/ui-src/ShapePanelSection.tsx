@@ -244,7 +244,7 @@ export const ShapePanelSection = () => {
                 />
             </VanillaResolver.instance.Section>
 
-            {/* MERT LISTBOX (KLASİK) */}
+            {/* MERT LISTBOX */}
             <MertListBox
                 items={presetList.map(p => p.label)}
                 isOpen={presetPanelOpen}

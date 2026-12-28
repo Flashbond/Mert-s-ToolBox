@@ -1,4 +1,4 @@
-using Game.Prefabs;
+﻿using Game.Prefabs;
 using Game.Tools;
 using Unity.Entities;
 
@@ -27,6 +27,8 @@ namespace MertsToolBox.Management
         public static bool ControlledClearSelectionReplay { get; set; }
         public static bool SuppressToolbarCaptureDuringColdstart { get; set; }
         public static bool HasReleasedStaleObjectToolThisFrame { get; set; }
+        /// <summary>Araç açıkken vanilla yol seçimi işlenirken 0'dan büyüktür.</summary>
+        public static int RoadSwapDepth { get; set; }
 
         #region System States
         public static bool HelixCleanupRequested { get; set; } = false;

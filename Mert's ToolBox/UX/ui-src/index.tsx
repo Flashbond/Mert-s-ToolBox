@@ -9,12 +9,15 @@ import { ShapePanelSection } from "./ShapePanelSection";
 import { HelixPanelSection } from "./HelixPanelSection";
 import { SoftBlockPanelSection } from "./SoftBlockPanelSection";
 import { GridPanelSection } from "./GridPanelSection";
+import { SpanPanelSection } from "./SpanPanelSection";
+
 import { ToolBoxActionHints } from "./utils/ToolBoxActionHints";
 
 import shapeIcon from "./icons/Circle.svg";
 import helixIcon from "./icons/Helix.svg";
 import softBlockIcon from "./icons/SoftBlock.svg";
 import gridIcon from "./icons/SmartGrid.svg";
+import quickSpanIcon from "./icons/QuickSpan.svg";
 
 type ToolDef = {
     id: string;
@@ -32,7 +35,8 @@ const icons: Record<string, string> = {
     Shape: shapeIcon,
     Helix: helixIcon,
     SoftBlock: softBlockIcon,
-    Grid: gridIcon
+    Grid: gridIcon,
+    QuickSpan: quickSpanIcon
 };
 
 let hasPreloadedIcons = false;
@@ -185,6 +189,7 @@ const register: ModRegistrar = (moduleRegistry) => {
                         <HelixPanelSection />
                         <SoftBlockPanelSection />
                         <GridPanelSection />
+                        <SpanPanelSection />
                     </div>
                 </div>
             );

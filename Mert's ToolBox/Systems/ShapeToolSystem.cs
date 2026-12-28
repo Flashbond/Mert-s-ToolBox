@@ -20,7 +20,7 @@ namespace MertsToolBox.Systems
         private int m_TargetDimensionStep = -1;
 
         private bool m_IsClockwise = true; 
-        private bool m_PendingToggleDirection = false;
+        private bool m_PendingToggleDirection = false; 
 
         // --- DATA-DRIVEN SHAPE DEFINITIONS ---
         public static readonly (int Sides, string Name)[] ShapeDefinitions = new (int, string)[]
