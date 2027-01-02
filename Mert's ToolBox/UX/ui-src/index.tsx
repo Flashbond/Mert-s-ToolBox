@@ -74,43 +74,43 @@ function preloadAllToolIcons() {
         img.src = src;
     });
 }
-function setVanillaRowsHidden(
-    scope: ParentNode,
-    hiddenRows: Map<HTMLElement, string>
-): void {
-    const targets = ["Underground.svg", "NetArea.svg"];
-    const imgs = scope.querySelectorAll("img");
+// function setVanillaRowsHidden(
+//     scope: ParentNode,
+//     hiddenRows: Map<HTMLElement, string>
+// ): void {
+//     const targets = ["Underground.svg", "NetArea.svg"];
+//     const imgs = scope.querySelectorAll("img");
 
-    for (let i = 0; i < imgs.length; i++) {
-        const img = imgs[i];
-        const src = img.getAttribute("src") || "";
+//     for (let i = 0; i < imgs.length; i++) {
+//         const img = imgs[i];
+//         const src = img.getAttribute("src") || "";
 
-        if (!targets.some((name) => src.includes(name))) continue;
+//         if (!targets.some((name) => src.includes(name))) continue;
 
-        const row = (
-            img.closest('div[class^="item_"], div[class*=" item_"]') ||
-            img.parentElement?.parentElement
-        ) as HTMLElement | null;
+//         const row = (
+//             img.closest('div[class^="item_"], div[class*=" item_"]') ||
+//             img.parentElement?.parentElement
+//         ) as HTMLElement | null;
 
-        if (!row) continue;
+//         if (!row) continue;
 
-        if (!hiddenRows.has(row)) {
-            hiddenRows.set(row, row.style.display);
-        }
+//         if (!hiddenRows.has(row)) {
+//             hiddenRows.set(row, row.style.display);
+//         }
 
-        if (row.style.display !== "none") {
-            row.style.display = "none";
-        }
-    }
-}
+//         if (row.style.display !== "none") {
+//             row.style.display = "none";
+//         }
+//     }
+// }
 
-function restoreVanillaRows(hiddenRows: Map<HTMLElement, string>): void {
-    hiddenRows.forEach((previousDisplay, row) => {
-        if (!row.isConnected) return;
-        row.style.display = previousDisplay;
-    });
-    hiddenRows.clear();
-}
+// function restoreVanillaRows(hiddenRows: Map<HTMLElement, string>): void {
+//     hiddenRows.forEach((previousDisplay, row) => {
+//         if (!row.isConnected) return;
+//         row.style.display = previousDisplay;
+//     });
+//     hiddenRows.clear();
+// }
 
 const ToolBoxModeRow = () => {
     const activeToolRaw = useValue(activeToolMode$) as string;
@@ -194,27 +194,27 @@ const register: ModRegistrar = (moduleRegistry) => {
 
                 const hiddenRows = new Map<HTMLElement, string>();
 
-                const runHide = () => {
-                    setVanillaRowsHidden(scope, hiddenRows);
-                };
+                // const runHide = () => {
+                //     setVanillaRowsHidden(scope, hiddenRows);
+                // };
 
-                runHide();
+                // runHide();
 
-                const observer = new MutationObserver(() => {
-                    runHide();
-                });
+                // const observer = new MutationObserver(() => {
+                //     runHide();
+                // });
 
-                observer.observe(scope, {
-                    childList: true,
-                    subtree: true,
-                    attributes: true,
-                    attributeFilter: ["src", "style", "class"]
-                });
+                // observer.observe(scope, {
+                //     childList: true,
+                //     subtree: true,
+                //     attributes: true,
+                //     attributeFilter: ["src", "style", "class"]
+                // });
 
-                return () => {
-                    observer.disconnect();
-                    restoreVanillaRows(hiddenRows);
-                };
+                // return () => {
+                //     observer.disconnect();
+                //     restoreVanillaRows(hiddenRows);
+                // };
             }, [showRootContainer, activeTool.id]);
 
             useEffect(() => {
