@@ -52,26 +52,29 @@ namespace MertsToolBox.Management.Patches
         public static bool Prepare() =>
             MertPatchGuard.TargetExists(nameof(SelectAsset_CustomToolAbortPatch), typeof(ToolbarUISystem), "SelectAsset", new[] { typeof(Entity), typeof(bool) });
 
-        public static void Prefix(Entity assetEntity, bool updateTool, out bool __state)
+        public static bool Prefix(Entity assetEntity, bool updateTool, out bool __state)
         {
             __state = false;
 
             if (s_Failed)
-                return;
+                return true;
 
             try
             {
-                if (MertToolState.ControlledSelectAssetReplay)
-                    return;
+                // While the stamp is on the cursor, vanilla's OnUpdate tries to select it as a toolbar asset
+                // every frame. Letting it through overwrites the selected road and the category's
+                // "last selected" memory with the stamp.
+                if (!updateTool && IsRuntimeStamp(assetEntity))
+                    return false;
 
                 if (!MertToolbarHandoffMemory.IsAnyCustomToolOpen())
-                    return;
+                    return true;
 
                 if (assetEntity == Entity.Null)
-                    return;
+                    return true;
 
                 if (!MertToolbarHandoffMemory.IsSupportedNetPrefab(assetEntity, out NetPrefab road))
-                    return;
+                    return true;
 
                 if (MertToolState.ActiveTool.CanHostRoad(road))
                 {
@@ -81,7 +84,7 @@ namespace MertsToolBox.Management.Patches
                     // Vanilla still records the new selection; only its tool switch is skipped
                     // (the switch made the road tools flash).
                     KeepActiveTool = updateTool && TrySetRoadWithoutToolSwitch(road);
-                    return;
+                    return true;
                 }
 
                 MertToolState.ActiveTool.RequestDisable(ToolExitMode.VanillaToolbarClear);
@@ -91,6 +94,14 @@ namespace MertsToolBox.Management.Patches
                 s_Failed = true;
                 MertPatchGuard.ReportFailure(nameof(SelectAsset_CustomToolAbortPatch), e);
             }
+
+            return true;
+        }
+
+        private static bool IsRuntimeStamp(Entity assetEntity)
+        {
+            return MertToolbarHandoffMemory.TryResolvePrefab(assetEntity, out PrefabBase prefab) &&
+                   MertToolbarHandoffMemory.IsCurrentStamp(prefab);
         }
 
         /// <summary>
@@ -108,6 +119,7 @@ namespace MertsToolBox.Management.Patches
                            toolSystem.activeTool is ObjectToolSystem &&
                            netTool.TrySetPrefab(road);
 
+            ModRuntime.Log($"[DIAG] RoadSwap: road={road.name} withoutToolSwitch={swapped}"); // TEST
             return swapped;
         }
 
@@ -146,81 +158,68 @@ namespace MertsToolBox.Management.Patches
         public static bool Prefix() => !SelectAsset_CustomToolAbortPatch.KeepActiveTool;
     }
 
+    /// <summary>
+    /// Menu / category change: vanilla picks the new asset and switches to its tool in the same call
+    /// (Apply -> ActivatePrefabTool -> ToolSystem.ActivatePrefabTool). We only close our tool first.
+    /// </summary>
+    internal static class MertNavigationClose
+    {
+        internal static void Run(string source)
+        {
+            if (MertToolState.RoadSwapDepth > 0 || !MertToolbarHandoffMemory.IsAnyCustomToolOpen())
+                return;
+
+            ModRuntime.Log($"[DIAG] {source}: closing tool, vanilla switches"); // TEST
+            MertToolState.ActiveTool.RequestDisable(ToolExitMode.VanillaToolbarClear);
+        }
+    }
+
     [HarmonyPatch(typeof(ToolbarUISystem), "SelectAssetCategory")]
-    public static class SelectCategory_ControlledReplayPatch
+    public static class SelectCategory_CloseToolPatch
     {
         private static bool s_Failed;
 
         public static bool Prepare() =>
-            MertPatchGuard.TargetExists(nameof(SelectCategory_ControlledReplayPatch), typeof(ToolbarUISystem), "SelectAssetCategory", null);
+            MertPatchGuard.TargetExists(nameof(SelectCategory_CloseToolPatch), typeof(ToolbarUISystem), "SelectAssetCategory", null);
 
-        public static bool Prefix(ToolbarUISystem __instance, Entity assetCategory)
+        public static void Prefix(Entity assetCategory)
         {
-            if (s_Failed)
-                return true;
+            if (s_Failed || assetCategory == Entity.Null)
+                return;
 
             try
             {
-                if (MertToolState.ControlledSelectCategoryReplay)
-                    return true;
-
-                if (MertToolState.ControlledSelectAssetReplay)
-                    return true;
-
-                if (MertToolState.RoadSwapDepth > 0)
-                    return true;
-
-                if (!MertToolbarHandoffMemory.IsAnyCustomToolOpen())
-                    return true;
-
-                if (assetCategory == Entity.Null)
-                    return true;
-
-                NetPrefab oldRoad = MertToolState.LaunchRoadPrefab;
-                if (oldRoad == null)
-                    return true;
-
-                if (!MertToolbarHandoffMemory.TryResolveEntity(oldRoad, out Entity oldRoadEntity))
-                    return true;
-
-                MertToolState.ActiveTool?.RequestDisable(ToolExitMode.VanillaToolbarClear);
-
-                MertToolbarReflection.ReplaySelectAsset(__instance, oldRoadEntity, true);
-                MertToolbarReflection.ReplaySelectAssetCategory(__instance, assetCategory);
-
-                return false;
+                MertNavigationClose.Run("SelectAssetCategory");
             }
             catch (Exception e)
             {
                 s_Failed = true;
-                MertPatchGuard.ReportFailure(nameof(SelectCategory_ControlledReplayPatch), e);
-                return true;
+                MertPatchGuard.ReportFailure(nameof(SelectCategory_CloseToolPatch), e);
             }
         }
     }
 
-    [HarmonyPatch(typeof(ToolbarUISystem), "ClearAssetSelection", new Type[] { })]
-    public static class ClearAssetSelection_ControlledReplayPatch
+    [HarmonyPatch(typeof(ToolbarUISystem), "SelectAssetMenu")]
+    public static class SelectMenu_CloseToolPatch
     {
         private static bool s_Failed;
 
         public static bool Prepare() =>
-            MertPatchGuard.TargetExists(nameof(ClearAssetSelection_ControlledReplayPatch), typeof(ToolbarUISystem), "ClearAssetSelection", Type.EmptyTypes);
+            MertPatchGuard.TargetExists(nameof(SelectMenu_CloseToolPatch), typeof(ToolbarUISystem), "SelectAssetMenu", null);
 
-        public static bool Prefix(ToolbarUISystem __instance)
+        public static void Prefix()
         {
             if (s_Failed)
-                return true;
+                return;
 
             try
             {
-                return MertToolbarClearController.TryHandleClearSelection(__instance, null);
+                MertNavigationClose.Run("SelectAssetMenu");
             }
             catch (Exception e)
             {
                 s_Failed = true;
-                MertPatchGuard.ReportFailure(nameof(ClearAssetSelection_ControlledReplayPatch), e);
-                return true;
+                MertPatchGuard.ReportFailure(nameof(SelectMenu_CloseToolPatch), e);
             }
         }
     }

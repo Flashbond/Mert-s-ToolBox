@@ -513,20 +513,8 @@ namespace MertsToolBox
         private void RestoreLaunchRoadViaSelectAsset()
         {
             NetPrefab road = MertToolState.LaunchRoadPrefab;
-            if (road == null)
-                return;
-
-            if (!MertToolbarHandoffMemory.TryResolveEntity(road, out Entity roadEntity))
-                return;
-
-            var toolbar = World.GetExistingSystemManaged<ToolbarUISystem>();
-            if (toolbar == null)
-                return;
-
-            MertToolbarReflection.ReplaySelectAsset(
-                toolbar,
-                roadEntity,
-                true);
+            if (road != null)
+                m_ToolSystem?.ActivatePrefabTool(road);
         }
 
         /// <summary>

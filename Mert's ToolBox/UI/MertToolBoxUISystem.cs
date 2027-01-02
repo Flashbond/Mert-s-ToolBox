@@ -46,6 +46,8 @@ namespace MertsToolBox
         private ProxyAction m_OpenSpanToolAction;
         private ProxyAction m_UndoToolParameterAction;
         private ProxyAction m_RedoToolParameterAction;
+
+        private PrefabBase m_LastProbed; // TEST
         #endregion
 
         #region Lifecycle Methods
@@ -113,6 +115,19 @@ namespace MertsToolBox
             }
 
             ProcessHotkeys();
+
+
+            PrefabBase p = m_ToolSystem.activePrefab;
+            if (p != m_LastProbed)
+            {
+                m_LastProbed = p;
+                var prefabs = World.GetOrCreateSystemManaged<PrefabSystem>();
+                if (p != null && prefabs.TryGetEntity(p, out Entity e) && EntityManager.HasComponent<PlaceableObjectData>(e))
+                {
+                    var d = EntityManager.GetComponentData<PlaceableObjectData>(e);
+                    ModRuntime.Warn($"[SnapProbe] {p.name} flags={d.m_Flags} sub={d.m_SubReplacementType}");
+                }
+            }
         }
 
         /// <summary>
@@ -623,6 +638,7 @@ namespace MertsToolBox
         /// </summary>
         private void OnToolChanged(ToolBaseSystem tool)
         {
+            ModRuntime.Log($"[DIAG] frame={UnityEngine.Time.frameCount} tool={tool?.toolID}"); // TEST
             if (IsRoadBuilderTool(tool))
                 CloseTools(ToolExitMode.UserSelectionClose);
         }
@@ -882,5 +898,6 @@ namespace MertsToolBox
         private static string FormatSmart(float value) => value.ToString("0.##", CultureInfo.InvariantCulture);
         private static string FormatSmart(int value) => value.ToString(CultureInfo.InvariantCulture);
         #endregion
+
     }
 }

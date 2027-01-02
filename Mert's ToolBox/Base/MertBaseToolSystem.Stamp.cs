@@ -149,7 +149,7 @@ namespace MertsToolBox
 
             var oldFlags = placeable.m_Flags;
 
-            placeable.m_Flags |= m_DesiredPlacementFlags;
+            placeable.m_Flags &= ~(Game.Objects.PlacementFlags.RoadSide | Game.Objects.PlacementFlags.RoadEdge);
 
             bool shouldTouchSnapMetadata = WritesSubNetSnapMetadata;
 
