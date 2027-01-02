@@ -3,33 +3,34 @@ import { trigger, call, bindValue, useValue } from "cs2/api";
 import directionIcon from "./icons/Direction.svg";
 import crossWalkIcon from "./icons/CrossWalk.svg";
 import flattenIcon from "./icons/Flatten.svg";
-import { formatMeters, formatSmart } from "./utils/Formatters";
+import { formatSmart } from "./utils/Formatters";
 import { VanillaResolver } from "./utils/VanilliaResolver";
 import { parseActiveTool } from "./utils/ActiveTool";
-import { MertListBox } from './utils/MertListBox';
+import { MertListBox } from "./utils/MertListBox";
+import { ValueRow } from "./utils/ValueRow";
 
 const activeToolMode$ = bindValue<string>("MertsToolBox", "ActiveTool", "None|None");
-const toolBoxVisible$ = bindValue<boolean>("MertsToolBox", "IsToolBoxAllowed");
+const toolBoxVisible$ = bindValue<boolean>("MertsToolBox", "IsToolBoxAllowed", false);
 
 // Shape bindings
-const shapeNames$ = bindValue<string[]>("MertsToolBox", "ShapeNamesArray");
-const shapeCurrentIndex$ = bindValue<number>("MertsToolBox", "ShapeCurrentIndex");
-const shapeMaxIndex$ = bindValue<number>("MertsToolBox", "ShapeMaxIndex");
+const shapeNames$ = bindValue<string[]>("MertsToolBox", "ShapeNamesArray", []);
+const shapeCurrentIndex$ = bindValue<number>("MertsToolBox", "ShapeCurrentIndex", 0);
+const shapeMaxIndex$ = bindValue<number>("MertsToolBox", "ShapeMaxIndex", 0);
 
 // Dimension Bindings
-const shapeDimension$ = bindValue<number>("MertsToolBox", "ShapeDimension");
-const shapeDimensionStepValue$ = bindValue<number>("MertsToolBox", "ShapeDimensionStepValue");
-const shapeDimensionStepArray$ = bindValue<number[]>("MertsToolBox", "ShapeDimensionStepArray");
+const shapeDimension$ = bindValue<number>("MertsToolBox", "ShapeDimension", 96);
+const shapeDimensionStepValue$ = bindValue<number>("MertsToolBox", "ShapeDimensionStepValue", 8);
+const shapeDimensionStepArray$ = bindValue<number[]>("MertsToolBox", "ShapeDimensionStepArray", []);
 const shapeIsClockwise$ = bindValue<boolean>("MertsToolBox", "MainDirectionState", false);
 const shapeIsOneWaySupported$ = bindValue<boolean>("MertsToolBox", "ShapeIsOneWaySupported", false);
 const suppressCrosswalks$ = bindValue<boolean>("MertsToolBox", "SuppressCrosswalks", false);
 
-const elevationValue$ = bindValue<number>("MertsToolBox", "ElevationValue");
-const elevationStepValue$ = bindValue<number>("MertsToolBox", "ElevationStepValue");
-const elevationStepArray$ = bindValue<number[]>("MertsToolBox", "ElevationStepArray");
+const elevationValue$ = bindValue<number>("MertsToolBox", "ElevationValue", 0);
+const elevationStepValue$ = bindValue<number>("MertsToolBox", "ElevationStepValue", 10);
+const elevationStepArray$ = bindValue<number[]>("MertsToolBox", "ElevationStepArray", []);
 
-const isSnapGeometryActive$ = bindValue<boolean>("MertsToolBox", "IsSnapGeometryActive");
-const isFlattenActive$ = bindValue<boolean>("MertsToolBox", "IsFlattenActive");
+const isSnapGeometryActive$ = bindValue<boolean>("MertsToolBox", "IsSnapGeometryActive", false);
+const isFlattenActive$ = bindValue<boolean>("MertsToolBox", "IsFlattenActive", false);
 
 const presetList$ = bindValue<string>("MertsToolBox", "PresetList", "");
 
@@ -114,7 +115,7 @@ export const ShapePanelSection = () => {
             style={{ display: "flex", flexDirection: "column" }}
         >
 
-            <div className={'panel-header'} style={{
+            <div className={"panel-header"} style={{
                 fontSize: "1.1em",
                 fontWeight: 600,
                 padding: "2rem 10rem"
@@ -129,7 +130,7 @@ export const ShapePanelSection = () => {
                     onSelect={() => trigger("MertsToolBox", "ShapeSidesDown")}
                 />
 
-                <div className={VanillaResolver.instance.mouseToolOptionsTheme["number-field"]} style={{ width: "33.33%" }}>
+                <div className={VanillaResolver.instance.mouseToolOptionsTheme["number-field"]} style={{ width: "99rem" }}>
                     {currentShapeName}
                 </div>
 
@@ -141,32 +142,19 @@ export const ShapePanelSection = () => {
                 />
             </VanillaResolver.instance.Section>
 
-            {/* DIAMETER ROW */}
-            <VanillaResolver.instance.Section title="Dimension">
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowDown.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "ShapeDimensionDown")}
-                />
-
-                <div className={VanillaResolver.instance.mouseToolOptionsTheme["number-field"]}>
-                    {formatMeters(dimension)}
-                </div>
-
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowUp.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "ShapeDimensionUp")}
-                />
-
-                <VanillaResolver.instance.StepToolButton
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    tooltip={`${formatSmart(dimensionStepValue)}`}
-                    values={dimensionStepValues}
-                    selectedValue={dimensionStepValue}
-                    onSelect={(val) => trigger("MertsToolBox", "ShapeDimensionStep", val)}
-                />
-            </VanillaResolver.instance.Section>
+            {/* DIMENSION ROW */}
+            <ValueRow
+                title="Dimension"
+                value={dimension}
+                downTrigger="ShapeDimensionDown"
+                upTrigger="ShapeDimensionUp"
+                setTrigger="SetShapeDimension"
+                stepValue={dimensionStepValue}
+                stepValues={dimensionStepValues}
+                stepTrigger="ShapeDimensionStep"
+                stepTooltip={`${formatSmart(dimensionStepValue)}`}
+                formatMode="meters"
+            />
 
             <VanillaResolver.instance.Section title="Traffic Direction">
                 <VanillaResolver.instance.ToolButton
@@ -194,33 +182,17 @@ export const ShapePanelSection = () => {
             </VanillaResolver.instance.Section>
 
             {/* ELEVATION ROW */}
-            <VanillaResolver.instance.Section title="Elevation">
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowDown.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "ElevationDown")}
-                />
-
-                <div className={VanillaResolver.instance.mouseToolOptionsTheme["number-field"]}>
-                    {formatMeters(elevationValue)}
-                </div>
-
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowUp.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "ElevationUp")}
-                />
-
-                <VanillaResolver.instance.StepToolButton
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    tooltip={`${elevationStepValue}`}
-                    values={elevationStepValues}
-                    selectedValue={elevationStepValue}
-                    onSelect={(val) => {
-                        trigger("MertsToolBox", "ElevationStep", val);
-                    }}
-                />
-            </VanillaResolver.instance.Section>
+            <ValueRow
+                title="Elevation"
+                value={elevationValue}
+                downTrigger="ElevationDown"
+                upTrigger="ElevationUp"
+                setTrigger="SetElevation"
+                stepValue={elevationStepValue}
+                stepValues={elevationStepValues}
+                stepTrigger="ElevationStep"
+                formatMode="meters"
+            />
 
             {/* SNAP ROW */}
             <VanillaResolver.instance.Section title="Snap">
@@ -229,7 +201,7 @@ export const ShapePanelSection = () => {
                     selected={isSnapGeometryActive}
                     focusKey={VanillaResolver.instance.FOCUS_DISABLED}
                     onSelect={() => trigger("MertsToolBox", "ToggleSnap")}
-                    tooltip={`Snap to existing geometry`}
+                    tooltip="Snap to existing geometry"
                 />
             </VanillaResolver.instance.Section>
 

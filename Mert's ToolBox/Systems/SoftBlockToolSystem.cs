@@ -12,16 +12,12 @@ namespace MertsToolBox.Systems
     {
         #region Fields & Properties
         private int m_CurrentSessionWidth = -1;
-        public readonly int[] m_WidthSteps = new int[] { 8, 6, 4, 2 };
-        private int m_CurrentWidthStepIndex = 0;
-
+        public readonly int[] m_Steps = new int[] { 8, 6, 4, 2 };
+        private int m_CurrentStepIndex = 0;
         private int m_CurrentSessionLength = -1;
-        public readonly int[] m_LengthSteps = new int[] { 8, 6, 4, 2 };
-        private int m_CurrentLengthStepIndex = 0;
-
         private float m_CurrentSessionBorderRadius = -1f;
-
-        private bool m_UseStraightCorners = false;
+        private bool? m_LengthLocked;
+        private bool? m_UseStraightCorners;
 
         private int m_PendingWidthChange = 0;
         private int m_TargetWidthStep = -1;
@@ -32,6 +28,11 @@ namespace MertsToolBox.Systems
         private bool m_IsClockwise = true;
         private bool m_PendingToggleDirection = false;
 
+        private int? m_PendingSetWidth = null;
+        private int? m_PendingSetLength = null;
+        private float? m_PendingSetBorderRadius = null;
+
+        private bool m_PendingToggleLengthLock = false;
 
         private enum BorderRadiusSnapState
         {
@@ -81,7 +82,7 @@ namespace MertsToolBox.Systems
 
                 DisplayName = SanitizeFileName(
                     $"{ToolId}_{prefabName}_Dimensions{width}x{length}m_Radius{radius:0.0}_{(m_IsClockwise ? "CW" : "CCW")}" +
-                    $"{(m_UseStraightCorners ? "_StraightCorners" : "")}"+
+                    $"{(GetUseStraightCorners() ? "_StraightCorners" : "")}"+
                     $"{(MertToolState.SuppressCrosswalks ? "_NoCrosswalks" : "")}"
                 ),
 
@@ -91,7 +92,7 @@ namespace MertsToolBox.Systems
                     ["Length"] = length,
                     ["BorderRadius"] = radius,
                     ["Clockwise"] = m_IsClockwise ? 1f : 0f,
-                    ["StraightCorners"] = m_UseStraightCorners ? 1f : 0f,
+                    ["StraightCorners"] = GetUseStraightCorners() ? 1f : 0f,
                     ["NoCrosswalks"] = MertToolState.SuppressCrosswalks ? 1f : 0f
                 }
             };
@@ -124,24 +125,51 @@ namespace MertsToolBox.Systems
         }
         #endregion
 
+        #region Tool State & Lifecycle
+        /// <summary>
+        /// Called when the tool is activated to handle state cleanup or initialization.
+        /// </summary>
+        protected override void OnToolActivated()
+        {
+            _ = GetCurrentWidth();
+            _ = GetLengthLocked();
+            _ = GetCurrentLength();
+            _ = GetCurrentBorderRadius();
+            _ = GetUseStraightCorners();
+        }
+
+        /// <summary>
+        /// Called when the tool is deactivated to perform necessary cleanup flags.
+        /// </summary>
+        protected override void OnToolDeactivated() { }
+        #endregion
+
         #region Input Queuing & State
         protected override void RetrieveParametersFromSettings(int toolIndex, int paramIndex)
         {
-            if (toolIndex != 3)
+            if (toolIndex != 3 || Mod.settings == null)
                 return;
 
             switch (paramIndex)
             {
-                case 1:
+                case 0:
                     m_CurrentSessionWidth = Mod.settings.DefaultSoftBlockWidth;
                     break;
 
-                case 2:
+                case 1:
                     m_CurrentSessionLength = Mod.settings.DefaultSoftBlockLength;
+                    break;
+
+                case 2:
+                    m_LengthLocked = Mod.settings.DefaultSoftBlockLengthLock;
                     break;
 
                 case 3:
                     m_CurrentSessionBorderRadius = Mod.settings.DefaultSoftBlockBorderRadius;
+                    break;
+
+                case 4:
+                    m_UseStraightCorners = Mod.settings.DefaultSoftBlockStraightCorners;
                     break;
             }
 
@@ -187,6 +215,9 @@ namespace MertsToolBox.Systems
         /// </summary>
         public void QueueLengthChange(int direction)
         {
+            if (GetLengthLocked())
+                return;
+
             RegisterUndoForButton();
             m_PendingLengthChange += direction;
         }
@@ -194,9 +225,46 @@ namespace MertsToolBox.Systems
         /// <summary>
         /// Queues a step cycle for the length adjustment.
         /// </summary>
-        public void QueueSetLengthStep(int value)
+        public void QueueSetWidth(float value)
         {
-            m_TargetLengthStep = value;
+            if (!float.IsFinite(value))
+                return;
+
+            int clamped = math.clamp((int)math.round(value), GetMinimumAllowedSize(), 940);
+            if (clamped == GetCurrentWidth())
+                return;
+
+            RegisterUndoForButton();
+            m_PendingSetWidth = clamped;
+        }
+
+        public void QueueSetLength(float value)
+        {
+            if (GetLengthLocked())
+                return;
+
+            if (!float.IsFinite(value))
+                return;
+
+            int clamped = math.clamp((int)math.round(value), GetMinimumAllowedSize(), 940);
+            if (clamped == GetCurrentLength())
+                return;
+
+            RegisterUndoForButton();
+            m_PendingSetLength = clamped;
+        }
+
+        public void QueueSetBorderRadius(float value)
+        {
+            if (!float.IsFinite(value))
+                return;
+
+            float clamped = math.clamp(value, 1f, 10f);
+            if (math.abs(clamped - GetCurrentBorderRadius()) < 0.01f)
+                return;
+
+            RegisterUndoForButton();
+            m_PendingSetBorderRadius = clamped;
         }
 
         /// <summary>
@@ -205,6 +273,40 @@ namespace MertsToolBox.Systems
         public void SetBorderRadiusFromUi(float value)
         {
             SetCurrentBorderRadius(value, useSnap: true);
+        }
+
+        public bool GetLengthLocked()
+        {
+            if (m_LengthLocked.HasValue)
+                return m_LengthLocked.Value;
+
+            if (Mod.settings != null)
+            {
+                m_LengthLocked = Mod.settings.DefaultSoftBlockLengthLock;
+                return m_LengthLocked.Value;
+            }
+
+            return false;
+        }
+
+        public bool GetUseStraightCorners()
+        {
+            if (m_UseStraightCorners.HasValue)
+                return m_UseStraightCorners.Value;
+
+            if (Mod.settings != null)
+            {
+                m_UseStraightCorners = Mod.settings.DefaultSoftBlockStraightCorners;
+                return m_UseStraightCorners.Value;
+            }
+
+            return false;
+        }
+
+        public void QueueToggleLengthLock()
+        {
+            RegisterUndoForButton();
+            m_PendingToggleLengthLock = true;
         }
 
         public override void QueueToggleMainDirection()
@@ -224,7 +326,6 @@ namespace MertsToolBox.Systems
         }
 
         public override bool GetMainDirectionState() => m_IsClockwise;
-        public bool GetUseStraightCorners() => m_UseStraightCorners;
 
         public bool IsStraightCornersSupported()
         {
@@ -244,14 +345,9 @@ namespace MertsToolBox.Systems
 
         #region Metrics & Data Retrieval
         /// <summary>
-        /// Retrieves the step size for width adjustments.
+        /// Retrieves the step size for adjustments.
         /// </summary>
-        public int GetWidthStepSize() => GetCurrentStepValue(m_CurrentWidthStepIndex, m_WidthSteps);
-
-        /// <summary>
-        /// Retrieves the step size for length adjustments.
-        /// </summary>
-        public int GetLengthStepSize() => GetCurrentStepValue(m_CurrentLengthStepIndex, m_LengthSteps);
+        public int GetStepSize() => GetCurrentStepValue(m_CurrentStepIndex, m_Steps);
 
         /// <summary>
         /// Retrieves the current session width, applying default settings if uninitialized.
@@ -261,8 +357,16 @@ namespace MertsToolBox.Systems
         /// <summary>
         /// Retrieves the current session length, applying default settings if uninitialized.
         /// </summary>
-        public int GetCurrentLength() { if (m_CurrentSessionLength < 0) m_CurrentSessionLength = Mod.settings != null ? Mod.settings.DefaultSoftBlockLength : 192; return m_CurrentSessionLength; }
+        public int GetCurrentLength()
+        {
+            if (m_CurrentSessionLength < 0)
+                m_CurrentSessionLength = Mod.settings != null ? Mod.settings.DefaultSoftBlockLength : 192;
 
+            if (GetLengthLocked())
+                m_CurrentSessionLength = GetCurrentWidth();
+
+            return m_CurrentSessionLength;
+        }
         /// <summary>
         /// Retrieves the current session radius, applying default settings if uninitialized.
         /// </summary>
@@ -277,6 +381,58 @@ namespace MertsToolBox.Systems
         {
             EnforceOneWayOnlyOptions();
 
+            if (m_PendingSetWidth.HasValue)
+            {
+                SetCurrentWidth(m_PendingSetWidth.Value);
+                m_PendingSetWidth = null;
+                m_PendingWidthChange = 0;
+
+                if (GetLengthLocked())
+                {
+                    m_CurrentSessionLength = GetCurrentWidth();
+                    m_PendingLengthChange = 0;
+                    m_PendingSetLength = null;
+                }
+            }
+
+            if (m_PendingSetLength.HasValue)
+            {
+                SetCurrentLength(m_PendingSetLength.Value);
+                m_PendingSetLength = null;
+                m_PendingLengthChange = 0;
+            }
+
+            if (m_PendingSetBorderRadius.HasValue)
+            {
+                m_PillWheelLatchTicks = 0;
+                m_BorderRadiusSnapState = BorderRadiusSnapState.Armed;
+                SetCurrentBorderRadius(m_PendingSetBorderRadius.Value, useSnap: false);
+                m_PendingSetBorderRadius = null;
+                m_PendingBorderRadiushange = 0f;
+            }
+
+            if (m_PendingToggleLengthLock)
+            {
+                m_LengthLocked = !m_LengthLocked;
+                m_PendingToggleLengthLock = false;
+                m_PendingLengthChange = 0;
+
+                if (GetLengthLocked())
+                    m_CurrentSessionLength = GetCurrentWidth();
+
+                QueuePreviewRebuild();
+            }
+
+            if (m_TargetWidthStep != -1)
+            {
+                m_CurrentStepIndex = GetIndexFromValue(
+                    m_TargetWidthStep,
+                    m_Steps,
+                    m_CurrentStepIndex
+                );
+                m_TargetWidthStep = -1;
+            }
+
             if (m_PendingToggleDirection)
             {
                 m_IsClockwise = !m_IsClockwise;
@@ -284,23 +440,13 @@ namespace MertsToolBox.Systems
                 QueuePreviewRebuild();
             }
 
-            if (m_TargetWidthStep != -1)
-            {
-                m_CurrentWidthStepIndex = GetIndexFromValue(
-                    m_TargetWidthStep,
-                    m_WidthSteps,
-                    m_CurrentWidthStepIndex
-                );
-                m_TargetWidthStep = -1;
-            }
-
             if (m_PendingWidthChange != 0) { ChangeWidth(m_PendingWidthChange); m_PendingWidthChange = 0; }
             if (m_TargetLengthStep != -1)
             {
-                m_CurrentLengthStepIndex = GetIndexFromValue(
+                m_CurrentStepIndex = GetIndexFromValue(
                     m_TargetLengthStep,
-                    m_LengthSteps,
-                    m_CurrentLengthStepIndex
+                    m_Steps,
+                    m_CurrentStepIndex
                 );
                 m_TargetLengthStep = -1;
             }
@@ -323,6 +469,7 @@ namespace MertsToolBox.Systems
                 SetCurrentBorderRadius(GetCurrentBorderRadius() + m_PendingBorderRadiushange);
                 m_PendingBorderRadiushange = 0f;
             }
+
             if (Mod.settings != null && Mod.settings.UseCtrlWheelForSoftBlockBorderRadius &&
                 UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.ctrlKey.isPressed)
             {
@@ -336,7 +483,7 @@ namespace MertsToolBox.Systems
         }
         private void SetCurrentBorderRadiusFromWheel(float delta)
         {
-            float current = m_CurrentSessionBorderRadius;
+            float current = GetCurrentBorderRadius();
             float raw = math.clamp(current + delta, 1f, 10f);
 
             float currentDist = math.abs(current - BorderRadiusSnapTarget);
@@ -386,7 +533,7 @@ namespace MertsToolBox.Systems
         /// </summary>
         public void ChangeWidth(int direction)
         {
-            int stepSize = GetCurrentStepValue(m_CurrentWidthStepIndex, m_WidthSteps);
+            int stepSize = GetCurrentStepValue(m_CurrentStepIndex, m_Steps);
             int nextValue = GetNextStepAlignedInt(GetCurrentWidth(), stepSize, direction);
             SetCurrentWidth(nextValue);
         }
@@ -396,7 +543,7 @@ namespace MertsToolBox.Systems
         /// </summary>
         public void ChangeLength(int direction)
         {
-            int stepSize = GetCurrentStepValue(m_CurrentLengthStepIndex, m_LengthSteps);
+            int stepSize = GetCurrentStepValue(m_CurrentStepIndex, m_Steps);
             int nextValue = GetNextStepAlignedInt(GetCurrentLength(), stepSize, direction);
             SetCurrentLength(nextValue);
         }
@@ -619,7 +766,7 @@ namespace MertsToolBox.Systems
             );
             void AddCornerOrChord(float3 a, float3 b, float3 c, float3 d)
             {
-                if (m_UseStraightCorners)
+                if (m_UseStraightCorners.Value)
                 {
                     AddLine(a, d);
                     return;

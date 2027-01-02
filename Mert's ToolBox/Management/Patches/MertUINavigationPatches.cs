@@ -1,4 +1,5 @@
 ﻿using Game.Prefabs;
+using Game.Tools;
 using Game.UI.InGame;
 using HarmonyLib;
 using MertsToolBox.Core;
@@ -45,10 +46,13 @@ namespace MertsToolBox.Management.Patches
     {
         private static bool s_Failed;
 
+        /// <summary>True only while vanilla runs a road swap in which the ObjectTool must stay active.</summary>
+        internal static bool KeepActiveTool { get; private set; }
+
         public static bool Prepare() =>
             MertPatchGuard.TargetExists(nameof(SelectAsset_CustomToolAbortPatch), typeof(ToolbarUISystem), "SelectAsset", new[] { typeof(Entity), typeof(bool) });
 
-        public static void Prefix(Entity assetEntity, out bool __state)
+        public static void Prefix(Entity assetEntity, bool updateTool, out bool __state)
         {
             __state = false;
 
@@ -73,6 +77,10 @@ namespace MertsToolBox.Management.Patches
                 {
                     MertToolState.RoadSwapDepth++;
                     __state = true;
+
+                    // Vanilla still records the new selection; only its tool switch is skipped
+                    // (the switch made the road tools flash).
+                    KeepActiveTool = updateTool && TrySetRoadWithoutToolSwitch(road);
                     return;
                 }
 
@@ -83,6 +91,24 @@ namespace MertsToolBox.Management.Patches
                 s_Failed = true;
                 MertPatchGuard.ReportFailure(nameof(SelectAsset_CustomToolAbortPatch), e);
             }
+        }
+
+        /// <summary>
+        /// Gives the road to the inactive NetTool, as vanilla does before activating it. Returns false
+        /// (vanilla then switches tools as before) unless the ObjectTool is active and the road was accepted.
+        /// </summary>
+        private static bool TrySetRoadWithoutToolSwitch(NetPrefab road)
+        {
+            World world = World.DefaultGameObjectInjectionWorld;
+            ToolSystem toolSystem = world?.GetExistingSystemManaged<ToolSystem>();
+            NetToolSystem netTool = world?.GetExistingSystemManaged<NetToolSystem>();
+
+            bool swapped = toolSystem != null &&
+                           netTool != null &&
+                           toolSystem.activeTool is ObjectToolSystem &&
+                           netTool.TrySetPrefab(road);
+
+            return swapped;
         }
 
         public static void Postfix(bool __state)
@@ -104,8 +130,20 @@ namespace MertsToolBox.Management.Patches
         public static void Finalizer(bool __state)
         {
             if (__state)
+            {
+                KeepActiveTool = false;
                 MertToolState.RoadSwapDepth--;
+            }
         }
+    }
+
+    [HarmonyPatch(typeof(ToolbarUISystem), "ActivatePrefabTool", new[] { typeof(Entity) })]
+    public static class ActivatePrefabTool_KeepStampPatch
+    {
+        public static bool Prepare() =>
+            MertPatchGuard.TargetExists(nameof(ActivatePrefabTool_KeepStampPatch), typeof(ToolbarUISystem), "ActivatePrefabTool", new[] { typeof(Entity) });
+
+        public static bool Prefix() => !SelectAsset_CustomToolAbortPatch.KeepActiveTool;
     }
 
     [HarmonyPatch(typeof(ToolbarUISystem), "SelectAssetCategory")]

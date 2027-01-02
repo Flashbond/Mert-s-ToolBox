@@ -1,9 +1,12 @@
 import { ModRegistrar } from "cs2/modding";
-import React, { useEffect, useLayoutEffect, useRef } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { trigger, bindValue, useValue } from "cs2/api";
 
+import { PanelDiagnostics } from "./utils/PanelDiagnostics"; // Diagnostics
+
 import { VanillaResolver } from "./utils/VanilliaResolver";
-import { parseActiveTool, ActiveTool } from "./utils/ActiveTool";
+import { parseActiveTool } from "./utils/ActiveTool";
+import { focusLastNumericField } from "./utils/LastNumericField";
 
 import { ShapePanelSection } from "./ShapePanelSection";
 import { HelixPanelSection } from "./HelixPanelSection";
@@ -27,9 +30,13 @@ type ToolDef = {
 
 const ModId = "MertsToolBox";
 
+const TOOL_OPEN_DELAY_MS = 150;
+const TOOL_CLOSE_GRACE_MS = 200;
+
 const toolList$ = bindValue<string>(ModId, "ToolList", "");
 const activeToolMode$ = bindValue<string>(ModId, "ActiveTool", "None|None");
 const isToolBoxAllowed$ = bindValue<boolean>(ModId, "IsToolBoxAllowed", false);
+const focusPulse$ = bindValue<number>("MertsToolBox", "LastNumericFieldFocusPulse", 0);
 
 const icons: Record<string, string> = {
     Shape: shapeIcon,
@@ -67,6 +74,43 @@ function preloadAllToolIcons() {
         img.src = src;
     });
 }
+function setVanillaRowsHidden(
+    scope: ParentNode,
+    hiddenRows: Map<HTMLElement, string>
+): void {
+    const targets = ["Underground.svg", "NetArea.svg"];
+    const imgs = scope.querySelectorAll("img");
+
+    for (let i = 0; i < imgs.length; i++) {
+        const img = imgs[i];
+        const src = img.getAttribute("src") || "";
+
+        if (!targets.some((name) => src.includes(name))) continue;
+
+        const row = (
+            img.closest('div[class^="item_"], div[class*=" item_"]') ||
+            img.parentElement?.parentElement
+        ) as HTMLElement | null;
+
+        if (!row) continue;
+
+        if (!hiddenRows.has(row)) {
+            hiddenRows.set(row, row.style.display);
+        }
+
+        if (row.style.display !== "none") {
+            row.style.display = "none";
+        }
+    }
+}
+
+function restoreVanillaRows(hiddenRows: Map<HTMLElement, string>): void {
+    hiddenRows.forEach((previousDisplay, row) => {
+        if (!row.isConnected) return;
+        row.style.display = previousDisplay;
+    });
+    hiddenRows.clear();
+}
 
 const ToolBoxModeRow = () => {
     const activeToolRaw = useValue(activeToolMode$) as string;
@@ -87,38 +131,13 @@ const ToolBoxModeRow = () => {
                         selected={isSelected}
                         tooltip={tool.tooltip}
                         focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                        onSelect={() => {trigger(ModId, "ToggleTool", tool.id);}}
+                        onSelect={() => { trigger(ModId, "ToggleTool", tool.id); }}
                     />
                 );
             })}
         </VanillaResolver.instance.Section>
     );
 };
-
-function findRowContainer(host: HTMLElement): HTMLElement | null {
-    let el: HTMLElement | null = host;
-    while (el && el.children.length === 1)
-        el = el.firstElementChild as HTMLElement | null;
-    return el;
-}
-
-function hideForeignRows(wrapper: HTMLElement, host: HTMLElement, root: HTMLElement) {
-    const rows: HTMLElement[] = [];
-
-    const container = findRowContainer(host);
-    if (container)
-        Array.from(container.children).forEach((child) => rows.push(child as HTMLElement));
-
-    Array.from(wrapper.children).forEach((child) => {
-        if (child !== host && child !== root)
-            rows.push(child as HTMLElement);
-    });
-
-    rows.forEach((row) => {
-        if (row.style.display !== "none")
-            row.style.display = "none";
-    });
-}
 
 const register: ModRegistrar = (moduleRegistry) => {
     VanillaResolver.setRegistry(moduleRegistry);
@@ -129,36 +148,80 @@ const register: ModRegistrar = (moduleRegistry) => {
         return (props: any) => {
             const isAllowed = useValue(isToolBoxAllowed$) as boolean;
             const activeTool = parseActiveTool(useValue(activeToolMode$) as string);
-            const isActive = isAllowed && activeTool.id !== "None";
-            const wrapperRef = useRef<HTMLDivElement>(null);
-            const hostRef = useRef<HTMLDivElement>(null);
-            const rootRef = useRef<HTMLDivElement>(null);
+            const pulse = useValue(focusPulse$);
+            const seen = useRef(pulse);
 
             useEffect(() => { preloadAllToolIcons(); }, []);
 
-            useLayoutEffect(() => {
-                const wrapper = wrapperRef.current;
-                const host = hostRef.current;
-                const root = rootRef.current;
-                if (!isActive || !wrapper || !host || !root) return;
+            const wantsToolPanel = isAllowed && activeTool.id !== "None";
+            const [openReady, setOpenReady] = useState(false);
+            const [keepRootMounted, setKeepRootMounted] = useState(false);
 
-                const run = () => hideForeignRows(wrapper, host, root);
-                run();
+            // 1. Açılışta 150 ms gecikme, kapanışta alt panellerin kendi 150 ms sayacına pay
+            useEffect(() => {
+                let openTimer: ReturnType<typeof setTimeout> | undefined;
+                let closeTimer: ReturnType<typeof setTimeout> | undefined;
 
-                if (typeof MutationObserver !== "undefined") {
-                    const observer = new MutationObserver((records) => {
-                        if (records.some((r) => !root.contains(r.target as Node)))
-                            run();
-                    });
-                    observer.observe(wrapper, { childList: true, subtree: true });
-                    return () => observer.disconnect();
+                if (wantsToolPanel) {
+                    setKeepRootMounted(true);
+                    setOpenReady(false);
+                    openTimer = setTimeout(() => {
+                        setOpenReady(true);
+                    }, TOOL_OPEN_DELAY_MS);
+                } else {
+                    setOpenReady(false);
+                    closeTimer = setTimeout(() => {
+                        setKeepRootMounted(false);
+                    }, TOOL_CLOSE_GRACE_MS);
                 }
 
-                let frame = 0;
-                const tick = () => { run(); frame = requestAnimationFrame(tick); };
-                frame = requestAnimationFrame(tick);
-                return () => cancelAnimationFrame(frame);
-            }, [isActive, activeTool.id]);
+                return () => {
+                    if (openTimer) clearTimeout(openTimer);
+                    if (closeTimer) clearTimeout(closeTimer);
+                };
+            }, [wantsToolPanel, activeTool.id]);
+
+            const showModeRow = isAllowed && !wantsToolPanel;
+            const isActive = wantsToolPanel && openReady;
+            const showRootContainer = isActive || keepRootMounted;
+
+            // 2. Aktif tool açıkken Underground.svg ve NetArea.svg satırlarını gizle, kapanışta iade et
+            useEffect(() => {
+                if (!showRootContainer) return;
+
+                const scope =
+                    (document.querySelector('div[class^="tool-options-panel_"], div[class*=" tool-options-panel_"]') as ParentNode | null) || document;
+
+                const hiddenRows = new Map<HTMLElement, string>();
+
+                const runHide = () => {
+                    setVanillaRowsHidden(scope, hiddenRows);
+                };
+
+                runHide();
+
+                const observer = new MutationObserver(() => {
+                    runHide();
+                });
+
+                observer.observe(scope, {
+                    childList: true,
+                    subtree: true,
+                    attributes: true,
+                    attributeFilter: ["src", "style", "class"]
+                });
+
+                return () => {
+                    observer.disconnect();
+                    restoreVanillaRows(hiddenRows);
+                };
+            }, [showRootContainer, activeTool.id]);
+
+            useEffect(() => {
+                if (pulse === seen.current) return;
+                seen.current = pulse;
+                focusLastNumericField();
+            }, [pulse]);
 
             if (!isActive) {
                 return (
@@ -170,28 +233,24 @@ const register: ModRegistrar = (moduleRegistry) => {
             }
 
             return (
-                <div
-                    ref={wrapperRef}
-                    className="merts-tool-options-wrapper"
-                    style={{ width: "100%", display: "flex", flexDirection: "column" }}
-                >
-                    <div ref={hostRef} className="merts-vanilla-host">
-                        <OriginalMouseToolOptions {...props} />
-                    </div>
-
-                    <div
-                        ref={rootRef}
-                        className="merts-toolbox-root"
-                        style={{ width: "100%", display: "flex", flexDirection: "column", pointerEvents: "auto" }}
-                    >
-                        <ToolBoxActionHints />
-                        <ShapePanelSection />
-                        <HelixPanelSection />
-                        <SoftBlockPanelSection />
-                        <GridPanelSection />
-                        <SpanPanelSection />
-                    </div>
-                </div>
+                <>
+                    <OriginalMouseToolOptions {...props} />
+                    {showModeRow && <ToolBoxModeRow />}
+                    {showRootContainer && (
+                        <div
+                            className="merts-toolbox-root"
+                            style={{ width: "100%", display: "flex", flexDirection: "column", pointerEvents: "auto" }}
+                        >
+                            <ToolBoxActionHints />
+                            <ShapePanelSection />
+                            <HelixPanelSection />
+                            <SoftBlockPanelSection />
+                            <GridPanelSection />
+                            <SpanPanelSection />
+                            <PanelDiagnostics />
+                        </div>
+                    )}
+                </>
             );
         };
     });

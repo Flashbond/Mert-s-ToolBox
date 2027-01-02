@@ -13,7 +13,7 @@
 		One tool to shape them all.
 
 		# New Tool! Quick Span
-		**Quick Span** is a new tool in Mert's ToolBox that generates elevated spans, overpasses, and underpasses from parametric ramp lengths, span length, and elevation—complete with eased entry/exit transitions so you can place ready-to-build road geometry onto terrain in one go.
+		**Quick Span** is a new tool in Mert's ToolBox that generates elevated spans, overpasses, and underpasses from parametric ramp lengths, span length, and elevation.
 
 		## Key Features
 		* **Parametric Span &amp; Ramp Controls:** Independently adjust Ramp 1, Ramp 2, Span Length, and Span Elevation with selectable step sizes, automatic slope-aware minimum ramp enforcement, and live elevation/snapping integration.
@@ -21,7 +21,6 @@
 		* **Alternating One-Way Lanes:** Replaces legacy direction flipping with Grid-style alternating support on eligible one-way roads so parallel copies can run in opposing directions.
 		* **Eased Transitions &amp; Entry Lift:** Builds smooth entry/exit curves with constant-slope straight segments and adjustable end-lift tuning to reduce harsh ground excavation at ramp thresholds.
 		* **Presets &amp; Undo/Redo:** Save, load, and delete per-road presets, and step back or forward through parameter changes with built-in undo/redo support[cite: 1, 2, 4, 5, 7].
-
 
 		# New Feature
 		* Now you can switch between different road types when any tool is active.
@@ -114,7 +113,7 @@
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/merts-perfect-circle-feedback-suggestions-bug-reports.1911521/" />
 
 	<!--Version of the mod-->
-	<ModVersion Value="1.2.0" />
+	<ModVersion Value="1.3.0" />
 
 	<!--Recommended version of the base game to use the mod-->
 	<GameVersion Value="1.7.*" />
@@ -127,9 +126,11 @@
 
 	<!--Change log for new version-->
 	<ChangeLog>
-		* New tool added: Quick Span.
-		* Switching between road type support when the tool is open.
-		* Temproray patch for conflict with Advanced Line Tool.
+		* Value editing feature added.
+		* Improved Quick Span Tool.
+		* Settings menu completely revised.
+		* A bug regarding default setting values fixed.
+		* Diagnostics added for some compability issues with other mods
 	</ChangeLog>
 
 	<!--External links-->

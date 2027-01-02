@@ -1,28 +1,28 @@
 import React, { useEffect, useState } from "react";
 import { trigger, call, bindValue, useValue } from "cs2/api";
+import linkLockIcon from "./icons/Lock.svg";
 import StraightIcon from "./icons/StraightCorner.svg";
 import directionIcon from "./icons/Direction.svg";
 import crossWalkIcon from "./icons/CrossWalk.svg";
 import flattenIcon from "./icons/Flatten.svg";
 import { MertSlider } from "./utils/MertSlider";
-import { formatMeters } from "./utils/Formatters";
 import { VanillaResolver } from "./utils/VanilliaResolver";
 import { parseActiveTool } from "./utils/ActiveTool";
 import { MertListBox } from './utils/MertListBox';
+import { ValueRow } from "./utils/ValueRow";
 
 // --- GLOBAL BINDINGS (C# TO UI) ---
 const activeToolMode$ = bindValue<string>("MertsToolBox", "ActiveTool", "None|None");
-const toolBoxVisible$ = bindValue<boolean>("MertsToolBox", "IsToolBoxAllowed");
+const toolBoxVisible$ = bindValue<boolean>("MertsToolBox", "IsToolBoxAllowed", false);
 
-const softBlockWidth$ = bindValue<number>("MertsToolBox", "SoftBlockWidth");
-const softBlockWidthStepValue$ = bindValue<number>("MertsToolBox", "SoftBlockWidthStepValue");
-const softBlockWidthStepArray$ = bindValue<number[]>("MertsToolBox", "SoftBlockWidthStepArray");
+const softBlockWidth$ = bindValue<number>("MertsToolBox", "SoftBlockWidth", 96);
+const softBlockStepValue$ = bindValue<number>("MertsToolBox", "SoftBlockStepValue", 8);
+const softBlockStepArray$ = bindValue<number[]>("MertsToolBox", "SoftBlockStepArray", []);
 
-const softBlockLength$ = bindValue<number>("MertsToolBox", "SoftBlockLength");
-const softBlockLengthStepValue$ = bindValue<number>("MertsToolBox", "SoftBlockLengthStepValue");
-const softBlockLengthStepArray$ = bindValue<number[]>("MertsToolBox", "SoftBlockLengthStepArray");
+const softBlockLength$ = bindValue<number>("MertsToolBox", "SoftBlockLength", 192);
+const softBlockLengthLocked$ = bindValue<boolean>("MertsToolBox", "SoftBlockLengthLocked", false);
 
-const borderRadius$ = bindValue<number>("MertsToolBox", "GetBorderRadius");
+const borderRadius$ = bindValue<number>("MertsToolBox", "GetBorderRadius", 5);
 
 const softBlockStraightCorners$ = bindValue<boolean>("MertsToolBox", "SoftBlockStraightCorners", false);
 const softBlockStraightCornersSupported$ = bindValue<boolean>("MertsToolBox", "SoftBlockStraightCornersSupported", true);
@@ -30,12 +30,12 @@ const softBlockIsClockwise$ = bindValue<boolean>("MertsToolBox", "MainDirectionS
 const softBlockIsOneWaySupported$ = bindValue<boolean>("MertsToolBox", "SoftBlockIsOneWaySupported", false);
 const suppressCrosswalks$ = bindValue<boolean>("MertsToolBox", "SuppressCrosswalks", false);
 
-const elevationValue$ = bindValue<number>("MertsToolBox", "ElevationValue");
-const elevationStepValue$ = bindValue<number>("MertsToolBox", "ElevationStepValue");
-const elevationStepArray$ = bindValue<number[]>("MertsToolBox", "ElevationStepArray");
+const elevationValue$ = bindValue<number>("MertsToolBox", "ElevationValue", 0);
+const elevationStepValue$ = bindValue<number>("MertsToolBox", "ElevationStepValue", 10);
+const elevationStepArray$ = bindValue<number[]>("MertsToolBox", "ElevationStepArray", []);
 
-const isSnapGeometryActive$ = bindValue<boolean>("MertsToolBox", "IsSnapGeometryActive");
-const isFlattenActive$ = bindValue<boolean>("MertsToolBox", "IsFlattenActive");
+const isSnapGeometryActive$ = bindValue<boolean>("MertsToolBox", "IsSnapGeometryActive", false);
+const isFlattenActive$ = bindValue<boolean>("MertsToolBox", "IsFlattenActive", false);
 
 const presetList$ = bindValue<string>("MertsToolBox", "PresetList", "");
 
@@ -71,12 +71,11 @@ export const SoftBlockPanelSection = () => {
 
     // --- DATA BINDING EVALUATION ---
     const width = useValue(softBlockWidth$) as number;
-    const widthStepValue = useValue(softBlockWidthStepValue$) as number;
-    const widthStepValues = useValue(softBlockWidthStepArray$) as number[];
+    const stepValue = useValue(softBlockStepValue$) as number;
+    const stepValues = useValue(softBlockStepArray$) as number[];
 
     const length = useValue(softBlockLength$) as number;
-    const lengthStepValue = useValue(softBlockLengthStepValue$) as number;
-    const lengthStepValues = useValue(softBlockLengthStepArray$) as number[];
+    const lengthLocked = useValue(softBlockLengthLocked$) as boolean;
 
     const borderRadius = useValue(borderRadius$) as number;
 
@@ -114,6 +113,7 @@ export const SoftBlockPanelSection = () => {
         });
 
     // --- RENDER ---
+    const effectiveLengthValue = lengthLocked ? width : length;
     if (!delayedShow) return null;
 
     return (
@@ -130,60 +130,37 @@ export const SoftBlockPanelSection = () => {
             }}>{activeTool.name}</div>
 
             {/* WIDTH ROW */}
-            <VanillaResolver.instance.Section title="Width">
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowDown.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "SoftBlockWidthDown")}
-                />
-
-                <div className={VanillaResolver.instance.mouseToolOptionsTheme["number-field"]}>
-                    {formatMeters(width)}
-                </div>
-
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowUp.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "SoftBlockWidthUp")}
-                />
-                <VanillaResolver.instance.StepToolButton
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    selectedValue={widthStepValue}
-                    values={widthStepValues}
-                    tooltip={`${widthStepValue}`}
-                    onSelect={(val) => {
-                        trigger("MertsToolBox", "SoftBlockWidthStep", val);
-                    }}
-                />
-            </VanillaResolver.instance.Section>
+            <ValueRow
+                title="Width"
+                value={width}
+                downTrigger="SoftBlockWidthDown"
+                upTrigger="SoftBlockWidthUp"
+                setTrigger="SetSoftBlockWidth"
+                stepValue={stepValue}
+                stepValues={stepValues}
+                stepTrigger="SoftBlockWidthStep"
+                formatMode="meters"
+            />
 
             {/* LENGTH ROW */}
-            <VanillaResolver.instance.Section title="Length">
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowDown.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "SoftBlockLengthDown")}
-                />
-
-                <div className={VanillaResolver.instance.mouseToolOptionsTheme["number-field"]}>
-                    {formatMeters(length)}
-                </div>
-
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowUp.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "SoftBlockLengthUp")}
-                />
-                <VanillaResolver.instance.StepToolButton
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    selectedValue={lengthStepValue}
-                    values={lengthStepValues}
-                    tooltip={`${lengthStepValue}`}
-                    onSelect={(val) => {
-                        trigger("MertsToolBox", "SoftBlockLengthStep", val);
-                    }}
-                />
-            </VanillaResolver.instance.Section>
+            <ValueRow
+                title="Length"
+                value={effectiveLengthValue}
+                downTrigger="SoftBlockLengthDown"
+                upTrigger="SoftBlockLengthUp"
+                setTrigger="SetSoftBlockLength"
+                formatMode="meters"
+                disabled={lengthLocked}
+                stepSlot={
+                    <VanillaResolver.instance.ToolButton
+                        src={linkLockIcon}
+                        selected={lengthLocked}
+                        focusKey={VanillaResolver.instance.FOCUS_DISABLED}
+                        onSelect={() => trigger("MertsToolBox", "SoftBlockToggleLengthLock")}
+                        tooltip={lengthLocked ? "Locked to Width value" : "Locks to Width value"}
+                    />
+                }
+            />
 
             {/* BORDER RADIUS ROW */}
             <VanillaResolver.instance.Section title="Border Radius">
@@ -192,6 +169,7 @@ export const SoftBlockPanelSection = () => {
                     max={10}
                     step={0.1}
                     value={borderRadius}
+                    setTrigger="SetSoftBlockBorderRadius"
                     onDragStart={() => {
                         trigger("MertsToolBox", "BeginBorderRadiusDrag");
                     }}
@@ -242,31 +220,17 @@ export const SoftBlockPanelSection = () => {
             </VanillaResolver.instance.Section>
 
             {/* ELEVATION ROW */}
-            <VanillaResolver.instance.Section title="Elevation">
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowDown.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "ElevationDown")}
-                />
-
-                <div className={VanillaResolver.instance.mouseToolOptionsTheme["number-field"]}>
-                    {formatMeters(elevationValue)}
-                </div>
-
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowUp.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "ElevationUp")}
-                />
-
-                <VanillaResolver.instance.StepToolButton
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    tooltip={`${elevationStepValue}`}
-                    values={elevationStepValues}
-                    selectedValue={elevationStepValue}
-                    onSelect={(val) => trigger("MertsToolBox", "ElevationStep", val)}
-                />
-            </VanillaResolver.instance.Section>
+            <ValueRow
+                title="Elevation"
+                value={elevationValue}
+                downTrigger="ElevationDown"
+                upTrigger="ElevationUp"
+                setTrigger="SetElevation"
+                stepValue={elevationStepValue}
+                stepValues={elevationStepValues}
+                stepTrigger="ElevationStep"
+                formatMode="meters"
+            />
 
             {/* SNAP ROW */}
             <VanillaResolver.instance.Section title="Snap">

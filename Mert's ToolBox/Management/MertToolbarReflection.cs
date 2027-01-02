@@ -6,6 +6,7 @@ using Unity.Entities;
 
 public static class MertToolbarReflection
 {
+    #region Constants & Fields
     private static readonly MethodInfo s_SelectAsset =
         AccessTools.Method(
             typeof(ToolbarUISystem),
@@ -16,7 +17,12 @@ public static class MertToolbarReflection
             typeof(ToolbarUISystem),
             "SelectAssetCategory",
             new[] { typeof(Entity) });
+    #endregion
 
+    #region Reflection Replay
+    /// <summary>
+    /// Replays ToolbarUISystem.SelectAsset under a guard flag to prevent re-entrant interception.
+    /// </summary>
     public static void ReplaySelectAsset(
         ToolbarUISystem toolbar,
         Entity assetEntity,
@@ -40,6 +46,10 @@ public static class MertToolbarReflection
             MertToolState.ControlledSelectAssetReplay = false;
         }
     }
+
+    /// <summary>
+    /// Replays ToolbarUISystem.SelectAssetCategory under a guard flag to prevent re-entrant interception.
+    /// </summary>
     public static void ReplaySelectAssetCategory(
     ToolbarUISystem toolbar,
     Entity category)
@@ -62,4 +72,5 @@ public static class MertToolbarReflection
             MertToolState.ControlledSelectCategoryReplay = false;
         }
     }
+    #endregion
 }

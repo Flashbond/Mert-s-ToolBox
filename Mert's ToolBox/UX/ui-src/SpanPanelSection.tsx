@@ -1,11 +1,14 @@
-import React, { useEffect, useState } from "react";
+﻿import React, { useEffect, useState } from "react";
 import { trigger, call, bindValue, useValue } from "cs2/api";
+import autoIcon from "./icons/Auto.svg";
+import linkLockIcon from "./icons/Lock.svg";
 import alternatingIcon from "./icons/Alternating.svg";
 import crossWalkIcon from "./icons/CrossWalk.svg";
-import { formatMeters, formatUnits } from "./utils/Formatters";
+import { formatUnits } from "./utils/Formatters";
 import { VanillaResolver } from "./utils/VanilliaResolver";
 import { parseActiveTool } from "./utils/ActiveTool";
 import { MertListBox } from "./utils/MertListBox";
+import { ValueRow } from "./utils/ValueRow";
 
 const ModId = "MertsToolBox";
 
@@ -19,67 +22,37 @@ const parallelCount$ = bindValue<number>(ModId, "ParallelCount", 0);
 const parallelOffsetUnits$ = bindValue<number>(ModId, "ParallelOffsetUnits", 0);
 const parallelSwitchSide$ = bindValue<boolean>(ModId, "ParallelSwitchSide", false);
 
-const ramp1Length$ = bindValue<number>(ModId, "QuickSpanRamp1Length");
-const ramp2Length$ = bindValue<number>(ModId, "QuickSpanRamp2Length");
-const spanLength$ = bindValue<number>(ModId, "QuickSpanSpanLength");
-const spanElevation$ = bindValue<number>(ModId, "QuickSpanSpanElevation");
-const rampLengthStepValue$ = bindValue<number>(ModId, "QuickSpanRampLengthStepValue");
+const quickSpanAutoAdjust$ = bindValue<boolean>(ModId, "QuickSpanAutoAdjust", false);
+const autoMaxSlope$ = bindValue<number>(ModId, "AutoMaxSlopePercent", 20);
+const ramp1Length$ = bindValue<number>(ModId, "QuickSpanRamp1Length", 50);
+const ramp2Length$ = bindValue<number>(ModId, "QuickSpanRamp2Length", 50);
+const ramp2Locked$ = bindValue<boolean>(ModId, "QuickSpanRamp2Locked", false);
+const rampLengthStepValue$ = bindValue<number>(ModId, "QuickSpanRampLengthStepValue", 8);
 
-const spanLengthStepValue$ = bindValue<number>(ModId, "QuickSpanSpanLengthStepValue");
-const lengthStepArray$ = bindValue<number[]>(ModId, "QuickSpanLengthStepArray");
-const heightStepValue$ = bindValue<number>(ModId, "QuickSpanHeightStepValue");
-const heightStepArray$ = bindValue<number[]>(ModId, "QuickSpanHeightStepArray");
+const spanLength$ = bindValue<number>(ModId, "QuickSpanSpanLength", 48);
+const spanLengthStepValue$ = bindValue<number>(ModId, "QuickSpanSpanLengthStepValue", 8);
+const lengthStepArray$ = bindValue<number[]>(ModId, "QuickSpanLengthStepArray", []);
 
-const spanAlternating$ = bindValue<boolean>("MertsToolBox", "SpanAlternating");
+const spanElevation$ = bindValue<number>(ModId, "QuickSpanSpanElevation", 10);
+const heightStepValue$ = bindValue<number>(ModId, "QuickSpanHeightStepValue", 2.5);
+const heightStepArray$ = bindValue<number[]>(ModId, "QuickSpanHeightStepArray", []);
+
+const spanAlternating$ = bindValue<boolean>(ModId, "SpanAlternating", false);
 const isOneWaySupported$ = bindValue<boolean>(ModId, "QuickSpanIsOneWaySupported", false);
 const suppressCrosswalks$ = bindValue<boolean>(ModId, "SuppressCrosswalks", false);
 
-const elevationValue$ = bindValue<number>("MertsToolBox", "ElevationValue");
-const elevationStepValue$ = bindValue<number>("MertsToolBox", "ElevationStepValue");
-const elevationStepArray$ = bindValue<number[]>("MertsToolBox", "ElevationStepArray");
+const elevationValue$ = bindValue<number>(ModId, "ElevationValue", 0);
+const elevationStepValue$ = bindValue<number>(ModId, "ElevationStepValue", 10);
+const elevationStepArray$ = bindValue<number[]>(ModId, "ElevationStepArray", []);
 
-const isSnapGeometryActive$ = bindValue<boolean>("MertsToolBox", "IsSnapGeometryActive");
+const isSnapGeometryActive$ = bindValue<boolean>(ModId, "IsSnapGeometryActive", false);
+const isPerpSnapActive$ = bindValue<boolean>(ModId, "IsPerpendicularSnapActive", false);
 
 const presetList$ = bindValue<string>(ModId, "PresetList", "");
 
-// --- REUSABLE VALUE ROW ---
-type ValueRowProps = {
-    title: string;
-    value: number;
-    downTrigger: string;
-    upTrigger: string;
-    stepValue: number;
-    stepValues: number[];
-    stepTrigger: string;
-};
-
-const ValueRow = (props: ValueRowProps) => (
-    <VanillaResolver.instance.Section title={props.title}>
-        <VanillaResolver.instance.ToolButton
-            src="Media/Glyphs/ThickStrokeArrowDown.svg"
-            focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-            onSelect={() => trigger(ModId, props.downTrigger)}
-        />
-
-        <div className={VanillaResolver.instance.mouseToolOptionsTheme["number-field"]}>
-            {formatMeters(props.value)}
-        </div>
-
-        <VanillaResolver.instance.ToolButton
-            src="Media/Glyphs/ThickStrokeArrowUp.svg"
-            focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-            onSelect={() => trigger(ModId, props.upTrigger)}
-        />
-
-        <VanillaResolver.instance.StepToolButton
-            focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-            selectedValue={props.stepValue}
-            values={props.stepValues}
-            tooltip={`${props.stepValue}`}
-            onSelect={(val) => trigger(ModId, props.stepTrigger, val)}
-        />
-    </VanillaResolver.instance.Section>
-);
+// Sira C# tarafindaki SpanFillMode enum'u ile ayni olmali.
+const fillModeNames = ["No Fill", "Quay", "Ground Fill"];
+const fillMode$ = bindValue<number>(ModId, "QuickSpanFillMode", 0);
 
 // --- COMPONENT DEFINITION ---
 export const SpanPanelSection = () => {
@@ -108,24 +81,29 @@ export const SpanPanelSection = () => {
             if (timeoutId) clearTimeout(timeoutId);
         };
     }, [rawShow]);
-    // --- SpanPanelSection()  useValue ---
+
+    // --- SpanPanelSection() useValue ---
     const parallelActive = useValue(parallelActive$) as boolean;
     const parallelCount = useValue(parallelCount$) as number;
     const parallelOffsetUnits = useValue(parallelOffsetUnits$) as number;
     const parallelSwitchSide = useValue(parallelSwitchSide$) as boolean;
 
     // --- DATA BINDING EVALUATION ---
+    const autoAdjustActive = useValue(quickSpanAutoAdjust$) as boolean;
+    const autoMaxSlope = useValue(autoMaxSlope$) as number;
     const ramp1Length = useValue(ramp1Length$) as number;
     const ramp2Length = useValue(ramp2Length$) as number;
-    const spanLength = useValue(spanLength$) as number;
-    const spanElevation = useValue(spanElevation$) as number;
+    const ramp2Locked = useValue(ramp2Locked$) as boolean;
     const rampLengthStepValue = useValue(rampLengthStepValue$) as number;
 
+    const spanLength = useValue(spanLength$) as number;
     const spanLengthStepValue = useValue(spanLengthStepValue$) as number;
     const lengthStepValues = useValue(lengthStepArray$) as number[];
     const heightStepValue = useValue(heightStepValue$) as number;
     const heightStepValues = useValue(heightStepArray$) as number[];
+    const spanElevation = useValue(spanElevation$) as number;
 
+    const fillMode = useValue(fillMode$) as number;
     const isAlternating = useValue(spanAlternating$) as boolean;
     const isOneWaySupported = useValue(isOneWaySupported$) as boolean;
     const suppressCrosswalks = useValue(suppressCrosswalks$) as boolean;
@@ -135,6 +113,7 @@ export const SpanPanelSection = () => {
     const elevationStepValues = useValue(elevationStepArray$) as number[];
 
     const isSnapGeometryActive = useValue(isSnapGeometryActive$) as boolean;
+    const isPerpSnapActive = useValue(isPerpSnapActive$) as boolean;
 
     const presetListRaw = useValue(presetList$) as string;
 
@@ -159,29 +138,27 @@ export const SpanPanelSection = () => {
     // --- RENDER ---
     if (!delayedShow) return null;
 
-    const rampLengthStep = { stepValue: rampLengthStepValue, stepValues: lengthStepValues, stepTrigger: "QuickSpanRampLengthStep" };
-    const spanLengthStep = { stepValue: spanLengthStepValue, stepValues: lengthStepValues, stepTrigger: "QuickSpanSpanLengthStep" };
-    const heightStep = { stepValue: heightStepValue, stepValues: heightStepValues, stepTrigger: "QuickSpanHeightStep" };
+    const effectiveRamp2Value = ramp2Locked ? ramp1Length : ramp2Length;
 
     return (
         <div
-            className={`span-panel-container`}
+            className="span-panel-container"
             onMouseDown={(e) => { e.stopPropagation(); }}
             onContextMenu={(e) => { e.stopPropagation(); }}
             style={{ display: "flex", flexDirection: "column" }}
         >
-            <div className={'panel-header'} style={{
+            <div className="panel-header" style={{
                 fontSize: "1.1em",
                 fontWeight: 600,
                 padding: "2rem 10rem"
             }}>{activeTool.name}</div>
 
-            {/* PARALLEL ROW (Aktif toggle + offset step + switch side) */}
+            {/* PARALLEL ROW */}
             <VanillaResolver.instance.Section title="Parallel Mode">
                 <VanillaResolver.instance.ToolButton
                     src="Media/Tools/Net Tool/ParallelMinus.svg"
-                    disabled={!parallelActive}
-                    tooltip="Decrease Parallel Offset (1U)"
+                    disabled={!parallelActive || parallelOffsetUnits <= 0.25}
+                    tooltip="Decrease parallel offset"
                     focusKey={VanillaResolver.instance.FOCUS_DISABLED}
                     onSelect={() => trigger(ModId, "SetParallelOffsetStep", -1)}
                 />
@@ -192,8 +169,8 @@ export const SpanPanelSection = () => {
 
                 <VanillaResolver.instance.ToolButton
                     src="Media/Tools/Net Tool/ParallelPlus.svg"
-                    disabled={!parallelActive}
-                    tooltip="Increase Parallel Offset (+1U)"
+                    disabled={!parallelActive || parallelOffsetUnits >= 12}
+                    tooltip="Increase parallel offset"
                     focusKey={VanillaResolver.instance.FOCUS_DISABLED}
                     onSelect={() => trigger(ModId, "SetParallelOffsetStep", 1)}
                 />
@@ -227,24 +204,61 @@ export const SpanPanelSection = () => {
                             : (isAlternating ? "Parallel road directions alternate" : "Parallel roads head the same direction")
                     }
                     focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "SpanToggleAlternating")}
+                    onSelect={() => trigger(ModId, "SpanToggleAlternating")}
                 />
             </VanillaResolver.instance.Section>
+
+            <ValueRow
+                title="Auto Adjust (Max. Slope)"
+                value={autoMaxSlope}
+                downTrigger="AutoMaxSlopeDec"
+                upTrigger="AutoMaxSlopeInc"
+                setTrigger="SetQuickSpanMaxSlope"
+                formatMode="percent"
+                disabled={!autoAdjustActive}
+                stepSlot={
+                    <VanillaResolver.instance.ToolButton
+                        src={autoIcon}
+                        selected={autoAdjustActive}
+                        tooltip={autoAdjustActive ? "Auto Adjust Slope: ON" : "Auto Adjust Slope: OFF"}
+                        focusKey={VanillaResolver.instance.FOCUS_DISABLED}
+                        onSelect={() => trigger(ModId, "QuickSpanToggleAutoAdjust")}
+                    />
+                }
+            />
 
             <ValueRow
                 title="Ramp 1 Length"
                 value={ramp1Length}
                 downTrigger="QuickSpanRamp1Down"
                 upTrigger="QuickSpanRamp1Up"
-                {...rampLengthStep}
+                setTrigger="SetQuickSpanRamp1Length"
+                stepValue={rampLengthStepValue}
+                stepValues={lengthStepValues}
+                stepTrigger="QuickSpanRampLengthStep"
+                formatMode="meters"
             />
 
             <ValueRow
                 title="Ramp 2 Length"
-                value={ramp2Length}
+                value={effectiveRamp2Value}
                 downTrigger="QuickSpanRamp2Down"
                 upTrigger="QuickSpanRamp2Up"
-                {...rampLengthStep}
+                setTrigger="SetQuickSpanRamp2Length"
+                stepValue={rampLengthStepValue}
+                stepValues={lengthStepValues}
+                stepTrigger="QuickSpanRampLengthStep"
+                formatMode="meters"
+                disabled={ramp2Locked}
+                stepSlot={
+                    <VanillaResolver.instance.ToolButton
+                        src={linkLockIcon}
+                        selected={ramp2Locked}
+                        focusKey={VanillaResolver.instance.FOCUS_DISABLED}
+                        onSelect={() => trigger(ModId, "QuickSpanToggleRamp2Lock")}
+                        tooltip={ramp2Locked ? "Locked to Ramp 1 value" : "Locks to Ramp 1 value"}
+                    />
+                }
             />
 
             <ValueRow
@@ -252,7 +266,11 @@ export const SpanPanelSection = () => {
                 value={spanLength}
                 downTrigger="QuickSpanSpanLengthDown"
                 upTrigger="QuickSpanSpanLengthUp"
-                {...spanLengthStep}
+                setTrigger="SetQuickSpanSpanLength"
+                stepValue={spanLengthStepValue}
+                stepValues={lengthStepValues}
+                stepTrigger="QuickSpanSpanLengthStep"
+                formatMode="meters"
             />
 
             <ValueRow
@@ -260,8 +278,33 @@ export const SpanPanelSection = () => {
                 value={spanElevation}
                 downTrigger="QuickSpanSpanElevationDown"
                 upTrigger="QuickSpanSpanElevationUp"
-                {...heightStep}
+                setTrigger="SetQuickSpanSpanElevation"
+                stepValue={heightStepValue}
+                stepValues={heightStepValues}
+                stepTrigger="QuickSpanHeightStep"
+                formatMode="meters"
             />
+
+            {/* FILL ROW */}
+            <VanillaResolver.instance.Section title="Fill">
+                <VanillaResolver.instance.ToolButton
+                    src="Media/Glyphs/ThickStrokeArrowDown.svg"
+                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
+                    disabled={fillMode === 0}
+                    onSelect={() => trigger(ModId, "QuickSpanFillModeDown")}
+                />
+
+                <div className={VanillaResolver.instance.mouseToolOptionsTheme["number-field"]} style={{ width: "99rem" }}>
+                    {fillModeNames[fillMode] ?? fillModeNames[0]}
+                </div>
+
+                <VanillaResolver.instance.ToolButton
+                    src="Media/Glyphs/ThickStrokeArrowUp.svg"
+                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
+                    disabled={fillMode === fillModeNames.length - 1}
+                    onSelect={() => trigger(ModId, "QuickSpanFillModeUp")}
+                />
+            </VanillaResolver.instance.Section>
 
             <VanillaResolver.instance.Section title="Remove Crosswalks">
                 <VanillaResolver.instance.ToolButton
@@ -274,45 +317,36 @@ export const SpanPanelSection = () => {
             </VanillaResolver.instance.Section>
 
             {/* ELEVATION ROW */}
-            <VanillaResolver.instance.Section title="Elevation">
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowDown.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "ElevationDown")}
-                />
-
-                <div className={VanillaResolver.instance.mouseToolOptionsTheme["number-field"]}>
-                    {formatMeters(elevationValue)}
-                </div>
-
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowUp.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "ElevationUp")}
-                />
-
-                <VanillaResolver.instance.StepToolButton
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    tooltip={`${elevationStepValue}`}
-                    values={elevationStepValues}
-                    selectedValue={elevationStepValue}
-                    onSelect={(val) => {
-                        trigger("MertsToolBox", "ElevationStep", val);
-                    }}
-                />
-            </VanillaResolver.instance.Section>
+            <ValueRow
+                title="Elevation"
+                value={elevationValue}
+                downTrigger="ElevationDown"
+                upTrigger="ElevationUp"
+                setTrigger="SetElevation"
+                stepValue={elevationStepValue}
+                stepValues={elevationStepValues}
+                stepTrigger="ElevationStep"
+                formatMode="meters"
+            />
 
             {/* SNAP ROW */}
             <VanillaResolver.instance.Section title="Snap">
                 <VanillaResolver.instance.ToolButton
+                    src="Media/Tools/Snap Options/StraightDirection.svg"
+                    selected={isPerpSnapActive}
+                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
+                    onSelect={() => trigger(ModId, "TogglePerpendicularSnap")}
+                    tooltip="Snap 90° perpendicular passing road"
+                />
+
+                <VanillaResolver.instance.ToolButton
                     src="Media/Tools/Snap Options/ExistingGeometry.svg"
                     selected={isSnapGeometryActive}
                     focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "ToggleSnap")}
-                    tooltip={`Snap to existing geometry`}
+                    onSelect={() => trigger(ModId, "ToggleSnap")}
+                    tooltip="Snap to existing geometry"
                 />
             </VanillaResolver.instance.Section>
-
             <MertListBox
                 items={presetList.map(p => p.label)}
                 isOpen={presetPanelOpen}

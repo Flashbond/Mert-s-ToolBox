@@ -5,36 +5,34 @@ import alternatingIcon from "./icons/Alternating.svg";
 import orientationIcon from "./icons/Orientation.svg";
 import trafficLightIcon from "./icons/TrafficLight.svg";
 import flattenIcon from "./icons/Flatten.svg";
-import { formatMeters, formatUnits, formatSmart } from "./utils/Formatters";
 import { VanillaResolver } from "./utils/VanilliaResolver";
 import { parseActiveTool } from "./utils/ActiveTool";
 import { MertListBox } from './utils/MertListBox';
+import { ValueRow } from "./utils/ValueRow";
 
 // --- GLOBAL BINDINGS (C# TO UI) ---
 const activeToolMode$ = bindValue<string>("MertsToolBox", "ActiveTool", "None|None");
-const toolBoxVisible$ = bindValue<boolean>("MertsToolBox", "IsToolBoxAllowed");
+const toolBoxVisible$ = bindValue<boolean>("MertsToolBox", "IsToolBoxAllowed", false);
 
-const gridBlockWidth$ = bindValue<number>("MertsToolBox", "GridBlockWidth");
-const gridBlockLength$ = bindValue<number>("MertsToolBox", "GridBlockLength");
-const gridColumns$ = bindValue<number>("MertsToolBox", "GridColumns");
-const gridRows$ = bindValue<number>("MertsToolBox", "GridRows");
+const gridBlockWidth$ = bindValue<number>("MertsToolBox", "GridBlockWidth", 12);
+const gridBlockLength$ = bindValue<number>("MertsToolBox", "GridBlockLength", 12);
+const gridColumns$ = bindValue<number>("MertsToolBox", "GridColumns", 2);
+const gridRows$ = bindValue<number>("MertsToolBox", "GridRows", 2);
 
-const gridAlternating$ = bindValue<boolean>("MertsToolBox", "GridAlternating");
-const gridOrientationLeftBottom$ = bindValue<boolean>("MertsToolBox", "GridOrientationLeftBottom");
+const gridIsOneWaySupported$ = bindValue<boolean>("MertsToolBox", "GridIsOneWaySupported", false);
+const gridAlternating$ = bindValue<boolean>("MertsToolBox", "GridAlternating", false);
+const gridOrientationLeftBottom$ = bindValue<boolean>("MertsToolBox", "GridOrientationLeftBottom", false);
 
 const suppressCrosswalks$ = bindValue<boolean>("MertsToolBox", "SuppressCrosswalks", false);
 const suppressTrafficLights$ = bindValue<boolean>("MertsToolBox", "SuppressTrafficLights", false);
-const elevationValue$ = bindValue<number>("MertsToolBox", "ElevationValue");
-const elevationStepValue$ = bindValue<number>("MertsToolBox", "ElevationStepValue");
-const elevationStepArray$ = bindValue<number[]>("MertsToolBox", "ElevationStepArray");
+const elevationValue$ = bindValue<number>("MertsToolBox", "ElevationValue", 0);
+const elevationStepValue$ = bindValue<number>("MertsToolBox", "ElevationStepValue", 10);
+const elevationStepArray$ = bindValue<number[]>("MertsToolBox", "ElevationStepArray", []);
 
-const isSnapGeometryActive$ = bindValue<boolean>("MertsToolBox", "IsSnapGeometryActive");
-const isFlattenActive$ = bindValue<boolean>("MertsToolBox", "IsFlattenActive");
-
-const gridIsOneWaySupported$ = bindValue<boolean>("MertsToolBox", "GridIsOneWaySupported");
+const isSnapGeometryActive$ = bindValue<boolean>("MertsToolBox", "IsSnapGeometryActive", false);
+const isFlattenActive$ = bindValue<boolean>("MertsToolBox", "IsFlattenActive", false);
 
 const presetList$ = bindValue<string>("MertsToolBox", "PresetList", "");
-
 
 // --- COMPONENT DEFINITION ---
 export const GridPanelSection = () => {
@@ -122,80 +120,56 @@ export const GridPanelSection = () => {
             }}>{activeTool.name}</div>
 
             {/* BLOCK WIDTH ROW */}
-            <VanillaResolver.instance.Section title="Block Width">
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowDown.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "GridBlockWidthDown")}
-                />
-
-                <div className={VanillaResolver.instance.mouseToolOptionsTheme["number-field"]}>
-                    {formatUnits(blockWidth)}
-                </div>
-
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowUp.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "GridBlockWidthUp")}
-                />
-            </VanillaResolver.instance.Section>
+            <ValueRow
+                title="Block Width"
+                value={blockWidth}
+                downTrigger="GridBlockWidthDown"
+                upTrigger="GridBlockWidthUp"
+                setTrigger="SetGridBlockWidth"
+                stepValue={0}
+                stepValues={[]}
+                stepTrigger=""
+                formatMode="units"
+            />
 
             {/* BLOCK DEPTH ROW */}
-            <VanillaResolver.instance.Section title="Block Length">
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowDown.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "GridBlockLengthDown")}
-                />
-
-                <div className={VanillaResolver.instance.mouseToolOptionsTheme["number-field"]}>
-                    {formatUnits(blockLength)}
-                </div>
-
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowUp.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "GridBlockLengthUp")}
-                />
-            </VanillaResolver.instance.Section>
+            <ValueRow
+                title="Block Length"
+                value={blockLength}
+                downTrigger="GridBlockLengthDown"
+                upTrigger="GridBlockLengthUp"
+                setTrigger="SetGridBlockLength"
+                stepValue={0}
+                stepValues={[]}
+                stepTrigger=""
+                formatMode="units"
+            />
 
             {/* COLUMNS ROW */}
-            <VanillaResolver.instance.Section title="Columns">
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowDown.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "GridColumnsDown")}
-                />
-
-                <div className={VanillaResolver.instance.mouseToolOptionsTheme["number-field"]}>
-                    {formatSmart(columns)}
-                </div>
-
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowUp.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "GridColumnsUp")}
-                />
-            </VanillaResolver.instance.Section>
+            <ValueRow
+                title="Columns"
+                value={columns}
+                downTrigger="GridColumnsDown"
+                upTrigger="GridColumnsUp"
+                setTrigger="SetGridColumns"
+                stepValue={0}
+                stepValues={[]}
+                stepTrigger=""
+                formatMode="raw"
+            />
 
             {/* ROWS ROW */}
-            <VanillaResolver.instance.Section title="Rows">
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowDown.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "GridRowsDown")}
-                />
-
-                <div className={VanillaResolver.instance.mouseToolOptionsTheme["number-field"]}>
-                    {formatSmart(rows)}
-                </div>
-
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowUp.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "GridRowsUp")}
-                />
-            </VanillaResolver.instance.Section>
+            <ValueRow
+                title="Rows"
+                value={rows}
+                downTrigger="GridRowsDown"
+                upTrigger="GridRowsUp"
+                setTrigger="SetGridRows"
+                stepValue={0}
+                stepValues={[]}
+                stepTrigger=""
+                formatMode="raw"
+            />
 
             {/* ONE-WAY PATTERN ROW */}
             <VanillaResolver.instance.Section title="Pattern">
@@ -243,31 +217,17 @@ export const GridPanelSection = () => {
             </VanillaResolver.instance.Section>
 
             {/* ELEVATION ROW */}
-            <VanillaResolver.instance.Section title="Elevation">
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowDown.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "ElevationDown")}
-                />
-
-                <div className={VanillaResolver.instance.mouseToolOptionsTheme["number-field"]}>
-                    {formatMeters(elevationValue)}
-                </div>
-
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowUp.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "ElevationUp")}
-                />
-
-                <VanillaResolver.instance.StepToolButton
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    tooltip={`${elevationStepValue}`}
-                    values={elevationStepValues}
-                    selectedValue={elevationStepValue}
-                    onSelect={(val) => trigger("MertsToolBox", "ElevationStep", val)}
-                />
-            </VanillaResolver.instance.Section>
+            <ValueRow
+                title="Elevation"
+                value={elevationValue}
+                downTrigger="ElevationDown"
+                upTrigger="ElevationUp"
+                setTrigger="SetElevation"
+                stepValue={elevationStepValue}
+                stepValues={elevationStepValues}
+                stepTrigger="ElevationStep"
+                formatMode="meters"
+            />
 
             {/* SNAP ROW */}
             <VanillaResolver.instance.Section title="Snap">
@@ -276,7 +236,7 @@ export const GridPanelSection = () => {
                     selected={isSnapGeometryActive}
                     focusKey={VanillaResolver.instance.FOCUS_DISABLED}
                     onSelect={() => trigger("MertsToolBox", "ToggleSnap")}
-                    tooltip={`Snap to existing geometry`}
+                    tooltip="Snap to existing geometry"
                 />
             </VanillaResolver.instance.Section>
 

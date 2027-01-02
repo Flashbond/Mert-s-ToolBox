@@ -165,8 +165,10 @@ namespace MertsToolBox
             if (m_PendingObjectToolHandoff && HandlePendingObjectToolHandoff())
                 return;
 
-            if (m_PendingCreateShape)
+            if (m_PendingCreateShape) 
                 HandleExecuteCreateShape();
+
+            ApplyPerpendicularSnapIfEnabled();
         }
 
         private void KeepVanillaElevationDisabled()
@@ -635,6 +637,12 @@ namespace MertsToolBox
             catch { }
         }
 
+        private static readonly float[] s_ParallelOffsetSteps = new float[]
+        {
+               0.25f, 0.5f, 0.75f,
+               1f, 2f, 3f, 4f, 5f, 6f, 7f, 8f, 9f, 10f, 11f, 12f
+        };
+
         public void SetParallelOffsetStepFromUi(float deltaUnits)
         {
             try
@@ -642,13 +650,30 @@ namespace MertsToolBox
                 if (m_NetToolSystem == null)
                     return;
 
-                float current = GetParallelOffsetUnits();
-                float next = math.clamp(current + deltaUnits, 1f, k_MaxParallelGapUnits);
+                float current = math.clamp(GetParallelOffsetUnits(), s_ParallelOffsetSteps[0], k_MaxParallelGapUnits);
+                int dir = deltaUnits > 0f ? 1 : (deltaUnits < 0f ? -1 : 0);
+                if (dir == 0)
+                    return;
+
+                int nearestIndex = 0;
+                float bestDist = float.MaxValue;
+                for (int i = 0; i < s_ParallelOffsetSteps.Length; i++)
+                {
+                    float d = math.abs(s_ParallelOffsetSteps[i] - current);
+                    if (d < bestDist)
+                    {
+                        bestDist = d;
+                        nearestIndex = i;
+                    }
+                }
+
+                int nextIndex = math.clamp(nearestIndex + dir, 0, s_ParallelOffsetSteps.Length - 1);
+                float next = s_ParallelOffsetSteps[nextIndex];
                 if (math.abs(next - current) < 0.0001f)
                     return;
 
                 s_ParallelGapUnits = next;
-                m_NetToolSystem.parallelOffset = next; // vanilla'nin uzerine de yaz
+                m_NetToolSystem.parallelOffset = next;
                 m_LastParallelOffset = next;
                 m_ParallelStateInitialized = true;
                 MarkRuntimeStampChanged();
@@ -780,7 +805,7 @@ namespace MertsToolBox
             m_UndoHistory.Clear();
         }
 
-        protected void RegisterUndoForButton()
+        protected void  RegisterUndoForButton()
         {
             m_UndoHistory.RegisterButton(CreateUndoSnapshot);
         }

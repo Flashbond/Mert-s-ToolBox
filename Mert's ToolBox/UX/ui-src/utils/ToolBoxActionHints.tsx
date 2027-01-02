@@ -100,7 +100,7 @@ export const ToolBoxActionHints = () => {
                 break;
 
             case "QuickSpan":
-                actionText = "Span Height";
+                actionText = "Span Length";
                 showCtrlWheelHint = showQuickSpanCtrlWheelHint;
                 break;
         }
@@ -127,7 +127,11 @@ export const ToolBoxActionHints = () => {
 
                     <span className="hint-label_c1x">
                         <div className="p_CKq" cohinline="cohinline">
-                            <div style={{marginTop: "4px" }}>{statusText}</div>
+                            <div style={{ marginTop: "4px" }}>
+                                {(statusText || "").split("||").map((line, i) => (
+                                    <div key={i}>{line}</div>
+                                ))}
+                            </div>
                         </div>
                     </span>
                 </span>

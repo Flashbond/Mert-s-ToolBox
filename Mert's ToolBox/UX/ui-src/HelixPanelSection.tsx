@@ -6,29 +6,29 @@ import coloredAnarchyIcon from "./icons/ColoredAnarchy.svg";
 import directionIcon from "./icons/Direction.svg";
 import ccwIcon from "./icons/CounterCW.svg";
 import crossWalkIcon from "./icons/CrossWalk.svg";
-import { formatMeters, formatSmart } from "./utils/Formatters";
 import { VanillaResolver } from "./utils/VanilliaResolver";
-import { parseActiveTool, ActiveTool } from "./utils/ActiveTool";
+import { parseActiveTool } from "./utils/ActiveTool";
 import { MertListBox } from './utils/MertListBox';
+import { ValueRow } from "./utils/ValueRow";
 
 // --- GLOBAL BINDINGS (C# TO UI) ---
 const activeToolMode$ = bindValue<string>("MertsToolBox", "ActiveTool", "None|None");
-const toolBoxVisible$ = bindValue<boolean>("MertsToolBox", "IsToolBoxAllowed");
+const toolBoxVisible$ = bindValue<boolean>("MertsToolBox", "IsToolBoxAllowed", false);
 
 const helixAnarchyInstalled$ = bindValue<boolean>("MertsToolBox", "HelixAnarchyInstalled", false);
 const helixBuildMode$ = bindValue<number>("MertsToolBox", "HelixBuildMode", 0);
 
-const helixDiameter$ = bindValue<number>("MertsToolBox", "HelixDiameter");
-const helixDiameterStepValue$ = bindValue<number>("MertsToolBox", "HelixDiameterStepValue");
-const helixDiameterStepArray$ = bindValue<number[]>("MertsToolBox", "HelixDiameterStepArray");
+const helixDiameter$ = bindValue<number>("MertsToolBox", "HelixDiameter", 96);
+const helixDiameterStepValue$ = bindValue<number>("MertsToolBox", "HelixDiameterStepValue", 8);
+const helixDiameterStepArray$ = bindValue<number[]>("MertsToolBox", "HelixDiameterStepArray", []);
 
-const helixTurn$ = bindValue<number>("MertsToolBox", "HelixTurns");
-const helixTurnStepValue$ = bindValue<number>("MertsToolBox", "HelixTurnStepValue");
-const helixTurnStepArray$ = bindValue<number[]>("MertsToolBox", "HelixTurnStepArray");
+const helixTurn$ = bindValue<number>("MertsToolBox", "HelixTurns", 3);
+const helixTurnStepValue$ = bindValue<number>("MertsToolBox", "HelixTurnStepValue", 2);
+const helixTurnStepArray$ = bindValue<number[]>("MertsToolBox", "HelixTurnStepArray", []);
 
-const helixClearance$ = bindValue<number>("MertsToolBox", "HelixClearance");
-const helixClearanceStepValue$ = bindValue<number>("MertsToolBox", "HelixClearanceStepValue");
-const helixClearanceStepArray$ = bindValue<number[]>("MertsToolBox", "HelixClearanceStepArray");
+const helixClearance$ = bindValue<number>("MertsToolBox", "HelixClearance", 9);
+const helixClearanceStepValue$ = bindValue<number>("MertsToolBox", "HelixClearanceStepValue", 2);
+const helixClearanceStepArray$ = bindValue<number[]>("MertsToolBox", "HelixClearanceStepArray", []);
 
 const helixIsAscending$ = bindValue<boolean>("MertsToolBox", "MainDirectionState", false);
 const helixIsOneWaySupported$ = bindValue<boolean>("MertsToolBox", "HelixIsOneWaySupported", false);
@@ -36,9 +36,9 @@ const helixIsClockwise$ = bindValue<boolean>("MertsToolBox", "HelixIsClockwise",
 
 const suppressCrosswalks$ = bindValue<boolean>("MertsToolBox", "SuppressCrosswalks", false);
 
-const elevationValue$ = bindValue<number>("MertsToolBox", "ElevationValue");
-const elevationStepValue$ = bindValue<number>("MertsToolBox", "ElevationStepValue");
-const elevationStepArray$ = bindValue<number[]>("MertsToolBox", "ElevationStepArray");
+const elevationValue$ = bindValue<number>("MertsToolBox", "ElevationValue", 0);
+const elevationStepValue$ = bindValue<number>("MertsToolBox", "ElevationStepValue", 10);
+const elevationStepArray$ = bindValue<number[]>("MertsToolBox", "ElevationStepArray", []);
 
 const presetList$ = bindValue<string>("MertsToolBox", "PresetList", "");
 
@@ -138,6 +138,17 @@ export const HelixPanelSection = () => {
             {/* BUILDING MODE OPTIONS ROW */}
             <VanillaResolver.instance.Section title="Building Mode">
                 <VanillaResolver.instance.ToolButton
+                    src={mertsToolBoxIcon}
+                    selected={toolboxSelected}
+                    tooltip={
+                        toolboxSelected
+                            ? "Using Mert's ToolBox (EXPERIMENTAL. Anarchy is recommended.)"
+                            : "Mert's ToolBox is disabled (Enabling is NOT RECOMMENDED.)"
+                    }
+                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
+                    onSelect={() => trigger("MertsToolBox", "HelixSetBuildMode", 0)}
+                />
+                <VanillaResolver.instance.ToolButton
                     src={anarchySelected ? coloredAnarchyIcon : standardAnarchyIcon}
                     selected={anarchySelected}
                     disabled={!anarchyInstalled}
@@ -149,97 +160,46 @@ export const HelixPanelSection = () => {
                     focusKey={VanillaResolver.instance.FOCUS_DISABLED}
                     onSelect={() => trigger("MertsToolBox", "HelixSetBuildMode", 1)}
                 />
-                <VanillaResolver.instance.ToolButton
-                    src={mertsToolBoxIcon}
-                    selected={toolboxSelected}
-                    tooltip={
-                        toolboxSelected
-                            ? "Using Mert's ToolBox (EXPERIMENTAL. Anarchy is recommended.)"
-                            : "Mert's ToolBox is disabled (Enabling is NOT RECOMMENDED.)"
-                    }
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "HelixSetBuildMode", 0)}
-                />
             </VanillaResolver.instance.Section>
 
             {/* DIAMETER ROW */}
-            <VanillaResolver.instance.Section title="Diameter">
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowDown.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "HelixDiameterDown")}
-                />
-
-                <div className={VanillaResolver.instance.mouseToolOptionsTheme["number-field"]}>{formatMeters(diameter)}</div>
-
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowUp.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "HelixDiameterUp")}
-                />
-
-                <VanillaResolver.instance.StepToolButton
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    selectedValue={diameterStepValue}
-                    values={diameterStepValues}
-                    tooltip={`${diameterStepValue}`}
-                    onSelect={(val) => {
-                        trigger("MertsToolBox", "HelixDiameterStep", val);
-                    }}
-                />
-            </VanillaResolver.instance.Section>
+            <ValueRow
+                title="Diameter"
+                value={diameter}
+                downTrigger="HelixDiameterDown"
+                upTrigger="HelixDiameterUp"
+                setTrigger="SetHelixDiameter"
+                stepValue={diameterStepValue}
+                stepValues={diameterStepValues}
+                stepTrigger="HelixDiameterStep"
+                formatMode="meters"
+            />
 
             {/* TURNS ROW */}
-            <VanillaResolver.instance.Section title="Turns">
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowDown.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "HelixTurnsDown")}
-                />
-
-                <div className={VanillaResolver.instance.mouseToolOptionsTheme["number-field"]}>{formatSmart(turn)}</div>
-
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowUp.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "HelixTurnsUp")}
-                />
-                <VanillaResolver.instance.StepToolButton
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    selectedValue={turnStepValue}
-                    values={turnStepValues}
-                    tooltip={`${turnStepValue}`}
-                    onSelect={(val) => {
-                        trigger("MertsToolBox", "HelixTurnStep", val);
-                    }}
-                />
-            </VanillaResolver.instance.Section>
+            <ValueRow
+                title="Turns"
+                value={turn}
+                downTrigger="HelixTurnsDown"
+                upTrigger="HelixTurnsUp"
+                setTrigger="SetHelixTurn"
+                stepValue={turnStepValue}
+                stepValues={turnStepValues}
+                stepTrigger="HelixTurnStep"
+                formatMode="raw"
+            />
 
             {/* CLEARANCE ROW */}
-            <VanillaResolver.instance.Section title="Clearance">
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowDown.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "HelixClearanceDown")}
-                />
-
-                <div className={VanillaResolver.instance.mouseToolOptionsTheme["number-field"]}>{formatMeters(clearance)}</div>
-
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowUp.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "HelixClearanceUp")}
-                />
-                <VanillaResolver.instance.StepToolButton
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    selectedValue={clearanceStepValue}
-                    values={clearanceStepValues}
-                    tooltip={`${clearanceStepValue}`}
-                    onSelect={(val) => {
-                        trigger("MertsToolBox", "HelixClearanceStep", val);
-                    }}
-                />
-            </VanillaResolver.instance.Section>
+            <ValueRow
+                title="Clearance"
+                value={clearance}
+                downTrigger="HelixClearanceDown"
+                upTrigger="HelixClearanceUp"
+                setTrigger="SetHelixClearance"
+                stepValue={clearanceStepValue}
+                stepValues={clearanceStepValues}
+                stepTrigger="HelixClearanceStep"
+                formatMode="meters"
+            />
 
             <VanillaResolver.instance.Section title="Climbing Direction">
                 <VanillaResolver.instance.ToolButton
@@ -277,31 +237,17 @@ export const HelixPanelSection = () => {
             </VanillaResolver.instance.Section>
 
             {/* ELEVATION ROW */}
-            <VanillaResolver.instance.Section title="Elevation">
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowDown.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "ElevationDown")}
-                />
-
-                <div className={VanillaResolver.instance.mouseToolOptionsTheme["number-field"]}>
-                    {formatMeters(elevationValue)}
-                </div>
-
-                <VanillaResolver.instance.ToolButton
-                    src="Media/Glyphs/ThickStrokeArrowUp.svg"
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    onSelect={() => trigger("MertsToolBox", "ElevationUp")}
-                />
-
-                <VanillaResolver.instance.StepToolButton
-                    focusKey={VanillaResolver.instance.FOCUS_DISABLED}
-                    tooltip={`${elevationStepValue}`}
-                    values={elevationStepValues}
-                    selectedValue={elevationStepValue}
-                    onSelect={(val) => trigger("MertsToolBox", "ElevationStep", val)}
-                />
-            </VanillaResolver.instance.Section>
+            <ValueRow
+                title="Elevation"
+                value={elevationValue}
+                downTrigger="ElevationDown"
+                upTrigger="ElevationUp"
+                setTrigger="SetElevation"
+                stepValue={elevationStepValue}
+                stepValues={elevationStepValues}
+                stepTrigger="ElevationStep"
+                formatMode="meters"
+            />
 
             {/* MERT LISTBOX (KLASİK) */}
             <MertListBox

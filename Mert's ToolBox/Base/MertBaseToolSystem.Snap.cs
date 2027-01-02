@@ -14,21 +14,26 @@ namespace MertsToolBox
         /// <summary>
         /// Gets a value indicating whether geometry snapping is currently enabled.
         /// </summary>
-        public bool IsSnapGeometryEnabled() => MertToolState.SnapGeometryEnabled;
+        public virtual bool IsSnapGeometryEnabled() => MertToolState.SnapGeometryEnabled;
+
+        /// <summary>
+        /// Controls whether geometry snapping starts enabled when this tool activates.
+        /// </summary>
+        protected virtual bool DefaultSnapEnabledOnActivate => true;
+
+        public virtual bool IsPerpendicularSnapEnabled() => false;
+        public virtual void QueuePerpendicularSnapToggle() { }
         #endregion
 
         #region Input Queuing & Toggling
-        /// <summary>
-        /// Queues a toggle action for the specified snap type.
-        /// </summary>
         public void QueueSnapToggle() => ToggleSnap();
 
-        /// <summary>
-        /// Toggles the specified snap setting and applies the updated mask to the active tool.
-        /// </summary>
-        public void ToggleSnap()
+        public virtual void ToggleSnap()
         {
             MertToolState.SnapGeometryEnabled = !MertToolState.SnapGeometryEnabled;
+
+            if (OverridesObjectToolSnapMask)
+                ApplySnapMaskToActiveTool();
 
             if (ToolEnabled)
                 QueuePreviewRebuild();
@@ -36,20 +41,16 @@ namespace MertsToolBox
         #endregion
 
         #region Mask Computation & Application
-        /// <summary>
-        /// Builds and returns the current combined snap mask based on active settings.
-        /// </summary>
         protected virtual Snap GetObjectToolSnapMask()
         {
             return GetGlobalUserSnapMask();
         }
+
         private Snap GetGlobalUserSnapMask()
         {
             return MertToolState.BuildGlobalSnapMask();
         }
-        /// <summary>
-        /// Applies the calculated snap mask directly to the active tool system.
-        /// </summary>
+
         private void ApplySnapMaskToActiveTool()
         {
             if (m_ToolSystem?.activeTool == null)
@@ -58,10 +59,20 @@ namespace MertsToolBox
             Snap targetSnap = GetObjectToolSnapMask();
 
             if (m_ToolSystem.activeTool == m_ObjectToolSystem)
-                m_ObjectToolSystem.selectedSnap = targetSnap;
+            {
+                Snap zoneBit = m_NetToolSystem != null
+                    ? (m_NetToolSystem.selectedSnap & Snap.ShowZones)
+                    : Snap.None;
+
+                m_ObjectToolSystem.selectedSnap = (targetSnap & ~Snap.ShowZones) | zoneBit;
+            }
             else
+            {
                 m_ToolSystem.activeTool.selectedSnap = targetSnap;
+            }
         }
+
+        protected virtual void ApplyPerpendicularSnapIfEnabled() { }
         #endregion
     }
 }

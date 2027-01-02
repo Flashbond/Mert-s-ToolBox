@@ -60,8 +60,14 @@
 }
 
 .valueDisplay {
-    width: auto !important;
+    width: 0rem !important;
     flex-grow: 1;
     border-radius: 4rem;
     border: 1rem solid unquote("rgba(255, 255, 255, 0.2)");
+}
+
+.valueInput {
+    color: #ffffff !important;
+    background-color: unquote("rgba(0, 0, 0, 0.35)") !important;
+    text-align: center;
 }

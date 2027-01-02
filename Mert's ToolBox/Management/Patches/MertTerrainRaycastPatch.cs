@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Game.Tools;
 using HarmonyLib;
 using MertsToolBox.Systems;

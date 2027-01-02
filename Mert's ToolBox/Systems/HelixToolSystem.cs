@@ -37,7 +37,12 @@ namespace MertsToolBox.Systems
         private int m_PendingClearanceChange = 0;
         private float m_TargetClearanceStep = -1f;
 
-        private bool m_IsClockwise = true;
+        private int? m_PendingSetDiameter = null;
+        private float? m_PendingSetTurn = null;
+        private float? m_PendingSetClearance = null;
+
+
+        private bool? m_IsClockwise;
         private bool m_IsAscending = true;
         private bool m_PendingToggleAscension = false;
 
@@ -79,7 +84,7 @@ namespace MertsToolBox.Systems
                 PrefabName = prefabName,
 
                 DisplayName = SanitizeFileName(
-                    $"{ToolId}_{prefabName}_Diameter{diameter}m_Turn{turns:0.0}_Clearance{clearance:0.0}m_{(m_IsAscending ? "Up" : "Down")}_{(m_IsClockwise ? "CW" : "CCW")}" +
+                    $"{ToolId}_{prefabName}_Diameter{diameter}m_Turn{turns:0.0}_Clearance{clearance:0.0}m_{(m_IsAscending ? "Up" : "Down")}_{(m_IsClockwise.Value ? "CW" : "CCW")}" +
                     $"{(MertToolState.SuppressCrosswalks ? "_NoCrosswalks" : "")}"
                 ),
 
@@ -89,7 +94,7 @@ namespace MertsToolBox.Systems
                     ["Turns"] = turns,
                     ["Clearance"] = clearance,
                     ["Climbing"] = m_IsAscending ? 1f : 0f,
-                    ["Clockwise"] = m_IsClockwise ? 1f : 0f,
+                    ["Clockwise"] = m_IsClockwise.Value ? 1f : 0f,
                     ["NoCrosswalks"] = MertToolState.SuppressCrosswalks ? 1f : 0f
                 }
             };
@@ -125,21 +130,24 @@ namespace MertsToolBox.Systems
         #region Input Queuing & State
         protected override void RetrieveParametersFromSettings(int toolIndex, int paramIndex)
         {
-            if (toolIndex != 2)
+            if (toolIndex != 2 || Mod.settings == null)
                 return;
 
             switch (paramIndex)
             {
-                case 1:
+                case 0:
                     m_CurrentSessionDiameter = Mod.settings.DefaultHelixDiameter;
                     break;
 
-                case 2:
+                case 1:
                     m_CurrentSessionTurns = Mod.settings.DefaultTurns;
                     break;
 
-                case 3:
+                case 2:
                     m_CurrentSessionClearance = Mod.settings.DefaultClearance;
+                    break;
+                case 3:
+                    m_IsClockwise = Mod.settings.DefaultDirection == 0;
                     break;
             }
 
@@ -205,6 +213,45 @@ namespace MertsToolBox.Systems
             m_PendingToggleAscension = true;
         }
 
+        public void QueueSetDiameter(float value)
+        {
+            if (!float.IsFinite(value))
+                return;
+
+            int clamped = math.clamp((int)math.round(value), GetMinimumAllowedDiameter(), GetMaximumAllowedDiameter());
+            if (clamped == GetCurrentDiameter())
+                return;
+
+            RegisterUndoForButton();
+            m_PendingSetDiameter = clamped;
+        }
+
+        public void QueueSetTurn(float value)
+        {
+            if (!float.IsFinite(value))
+                return;
+
+            float clamped = math.clamp(value, 0.5f, 120f);
+            if (math.abs(clamped - GetCurrentTurns()) < 0.001f)
+                return;
+
+            RegisterUndoForButton();
+            m_PendingSetTurn = clamped;
+        }
+
+        public void QueueSetClearance(float value)
+        {
+            if (!float.IsFinite(value))
+                return;
+
+            float clamped = math.clamp(value, GetMinimumAllowedClearance(), GetMaximumAllowedClearance());
+            if (math.abs(clamped - GetCurrentClearance()) < 0.001f)
+                return;
+
+            RegisterUndoForButton();
+            m_PendingSetClearance = clamped;
+        }
+
         #endregion
 
         #region Metrics & Data Retrieval
@@ -240,7 +287,13 @@ namespace MertsToolBox.Systems
 
         public override bool GetMainDirectionState() => m_IsAscending;
 
-        public bool GetIsClockwise() => m_IsClockwise;
+        public bool GetIsClockwise()
+        {
+            if (!m_IsClockwise.HasValue)
+                m_IsClockwise = Mod.settings != null ? Mod.settings.DefaultDirection == 0 : true;
+
+            return m_IsClockwise.Value;
+        }
 
         private float GetMaxSlopeLimit()
         {
@@ -275,6 +328,11 @@ namespace MertsToolBox.Systems
         /// </summary>
         protected override void OnToolActivated()
         {
+            _ = GetCurrentDiameter();
+            _ = GetCurrentTurns();
+            _ = GetCurrentClearance();
+            _ = GetIsClockwise();
+
             MertToolState.HelixCleanupRequested = true;
             MertHelixBuildOption.OnHelixOpened();
         }
@@ -305,8 +363,50 @@ namespace MertsToolBox.Systems
         /// </summary>
         protected override void ProcessToolInput()
         {
-            MertHelixBuildOption.Update();
+            MertHelixBuildOption.Update(IsCurrentPierLikePrefab());
             EnforceOneWayOnlyOptions();
+
+            bool manualSetApplied = false;
+            int prevDiameter = GetCurrentDiameter();
+            float prevTurns = GetCurrentTurns();
+            float prevClearance = GetCurrentClearance();
+
+            if (m_PendingSetDiameter.HasValue)
+            {
+                SetCurrentDiameter(m_PendingSetDiameter.Value, queueRebuild: false);
+                m_PendingSetDiameter = null;
+                m_PendingDiameterChange = 0;
+                manualSetApplied = true;
+            }
+
+            if (m_PendingSetTurn.HasValue)
+            {
+                SetCurrentTurns(m_PendingSetTurn.Value, queueRebuild: false);
+                m_PendingSetTurn = null;
+                m_PendingTurnChange = 0;
+                manualSetApplied = true;
+            }
+
+            if (m_PendingSetClearance.HasValue)
+            {
+                SetCurrentClearance(m_PendingSetClearance.Value, queueRebuild: false);
+                m_PendingSetClearance = null;
+                m_PendingClearanceChange = 0;
+                manualSetApplied = true;
+            }
+
+            if (manualSetApplied)
+            {
+                OptimizeAccordingToMaxSlopeLimit();
+
+                bool stateChanged =
+                    GetCurrentDiameter() != prevDiameter ||
+                    math.abs(GetCurrentTurns() - prevTurns) >= 0.001f ||
+                    math.abs(GetCurrentClearance() - prevClearance) >= 0.001f;
+
+                if (stateChanged)
+                    QueuePreviewRebuild();
+            }
 
             if (m_PendingToggleAscension)
             {
@@ -393,32 +493,35 @@ namespace MertsToolBox.Systems
         /// <summary>
         /// Safely sets the current diameter within legal bounds and queues a preview rebuild.
         /// </summary>
-        private void SetCurrentDiameter(int diameter)
+        private void SetCurrentDiameter(int diameter, bool queueRebuild = true)
         {
             int clamped = math.clamp(diameter, GetMinimumAllowedDiameter(), GetMaximumAllowedDiameter());
             if (m_CurrentSessionDiameter == clamped)
                 return;
 
             m_CurrentSessionDiameter = clamped;
-            QueuePreviewRebuild();
+            if (queueRebuild)
+                QueuePreviewRebuild();
         }
 
         /// <summary>
         /// Clamps and applies the specified number of turns and queues a preview rebuild.
         /// </summary>
-        private void SetCurrentTurns(float turns)
+        private void SetCurrentTurns(float turns, bool queueRebuild = true)
         {
             float clamped = math.clamp(turns, 0.5f, 120f);
-            if (math.abs(m_CurrentSessionTurns - clamped) < 0.001f) return;
+            if (math.abs(m_CurrentSessionTurns - clamped) < 0.001f)
+                return;
 
             m_CurrentSessionTurns = clamped;
-            QueuePreviewRebuild();
+            if (queueRebuild)
+                QueuePreviewRebuild();
         }
 
         /// <summary>
         /// Safely sets the current clearance and queues a preview rebuild.
         /// </summary>
-        private void SetCurrentClearance(float clearance)
+        private void SetCurrentClearance(float clearance, bool queueRebuild = true)
         {
             float clamped = math.clamp(
                 clearance,
@@ -430,7 +533,8 @@ namespace MertsToolBox.Systems
                 return;
 
             m_CurrentSessionClearance = clamped;
-            QueuePreviewRebuild();
+            if (queueRebuild)
+                QueuePreviewRebuild();
         }
         #endregion
 
@@ -530,7 +634,7 @@ namespace MertsToolBox.Systems
             float helixSlope = clearance / (math.PI * 2f * radius);
             float tangentLength = radius * math.tan(stepRadian / 4f) * (4f / 3f);
 
-            float dirMultiplier = m_IsClockwise ? -1f : 1f;
+            float dirMultiplier = m_IsClockwise.Value ? -1f : 1f;
 
             float3[] points = new float3[segments + 1];
             float3[] forwardTangents = new float3[segments + 1];

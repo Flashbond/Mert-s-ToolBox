@@ -58,7 +58,6 @@ namespace MertsToolBox
             if (road == null || !IsStandardRoadPrefab(road))
                 return false;
 
-            // Farklı sekme veya kategorideki bir yol seçilirse araç kapanır.
             Entity currentTab = ResolveCategoryFromRoadPrefab(MertToolState.LaunchRoadPrefab);
             if (currentTab == Entity.Null || ResolveCategoryFromRoadPrefab(road) != currentTab)
                 return false;

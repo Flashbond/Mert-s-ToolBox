@@ -2,6 +2,7 @@ using System;
 using System.Reflection;
 using Colossal.IO.AssetDatabase;
 using MertsToolBox.Core;
+using MertsToolBox.Systems.SubSystems;
 using Unity.Entities;
 
 namespace MertsToolBox.UI
@@ -94,7 +95,7 @@ namespace MertsToolBox.UI
         /// Call every frame while the helix tool is open. If the player flips Anarchy with its own hotkey or button,
         /// the radio follows instead of fighting them.
         /// </summary>
-        public static void Update()
+        public static void Update(bool isPier)
         {
             if (!s_SessionActive)
                 return;
@@ -109,6 +110,8 @@ namespace MertsToolBox.UI
             HelixBuildMode actual = GetEnabled(system) ? HelixBuildMode.Anarchy : HelixBuildMode.Toolbox;
             if (actual != Current)
                 Current = actual;
+
+            MertAnarchyHelixAssist.Sync(system, Current == HelixBuildMode.Anarchy, isPier);
         }
 
         /// <summary>Call when the helix tool is deactivated (and from OnDestroy). Puts Anarchy back to the player's state.</summary>
@@ -119,6 +122,7 @@ namespace MertsToolBox.UI
 
             s_SessionActive = false;
             object system = GetSystem();
+            MertAnarchyHelixAssist.Restore(system);
             if (system != null)
                 SetEnabled(system, s_PlayerState);
         }
@@ -143,7 +147,7 @@ namespace MertsToolBox.UI
         {
             try
             {
-                foreach (UIModuleAsset module in AssetDatabase.global.GetAssets<UIModuleAsset>(default(SearchFilter<UIModuleAsset>)))
+                foreach (UIModuleAsset module in AssetDatabase.global.GetAssets<UIModuleAsset>(default))
                 {
                     if (module == null)
                         continue;

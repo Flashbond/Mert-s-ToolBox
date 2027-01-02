@@ -7,6 +7,7 @@ using HarmonyLib;
 using MertsToolBox.Settings;
 using MertsToolBox.Systems;
 using MertsToolBox.Systems.SubSystems;
+using MertsToolBox.UI;
 
 namespace MertsToolBox.Core
 {
@@ -41,11 +42,13 @@ namespace MertsToolBox.Core
             updateSystem.UpdateAt<HelixToolSystem>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<SoftBlockToolSystem>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<GridToolSystem>(SystemUpdatePhase.ToolUpdate);
-            updateSystem.UpdateAt<QuickSpanToolSystem>(SystemUpdatePhase.ToolUpdate);
+            updateSystem.UpdateAt<SpanToolSystem>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAfter<MertToolBoxTerrainFlattenSystem, ObjectToolSystem>(SystemUpdatePhase.ToolUpdate);
-      
+
             updateSystem.UpdateAt<MertToolBoxUISystem>(SystemUpdatePhase.UIUpdate);
-        
+            updateSystem.UpdateAt<MertPanelDiagnosticsSystem>(SystemUpdatePhase.UIUpdate); //Diagnostics
+
+            updateSystem.UpdateBefore<MertGroundFillSystem>(SystemUpdatePhase.Modification1);
             updateSystem.UpdateBefore<MertPlacementGhostSuppressSystem, GenerateObjectsSystem>(SystemUpdatePhase.Modification1);
             updateSystem.UpdateBefore<MertFlattenCourseSystem, GenerateObjectsSystem>(SystemUpdatePhase.Modification1);
             updateSystem.UpdateAt<MertTrafficLightSuppressSystem>(SystemUpdatePhase.Modification2);

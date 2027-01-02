@@ -18,7 +18,7 @@ namespace MertsToolBox.Systems
         private int m_CurrentDimensionStepIndex = 0;
         private int m_PendingDimensionChange = 0;
         private int m_TargetDimensionStep = -1;
-
+        private int? m_PendingSetDimension = null;
         private bool m_IsClockwise = true; 
         private bool m_PendingToggleDirection = false; 
 
@@ -34,7 +34,7 @@ namespace MertsToolBox.Systems
             (0, "Circle")
         };
 
-        private int m_CurrentSidesIndex = ShapeDefinitions.Length - 1;
+        private int m_CurrentSidesIndex = -1;
         private int m_PendingSidesChange = 0;
 
         /// <summary>
@@ -112,13 +112,38 @@ namespace MertsToolBox.Systems
         }
         #endregion
 
+        #region Tool State & Lifecycle
+        /// <summary>
+        /// Called when the tool is activated to handle state cleanup or initialization.
+        /// </summary>
+        protected override void OnToolActivated()
+        {
+            _ = GetCurrentDimension();
+            _ = GetCurrentSidesIndex();
+        }
+
+        /// <summary>
+        /// Called when the tool is deactivated to perform necessary cleanup flags.
+        /// </summary>
+        protected override void OnToolDeactivated() { }
+        #endregion
+
         #region Input Queuing & State
         protected override void RetrieveParametersFromSettings(int toolIndex, int paramIndex)
         {
-            if (toolIndex != 1)
+            if (toolIndex != 1 || Mod.settings == null)
                 return;
 
-            m_CurrentSessionDimension = Mod.settings.DefaultShapeDimension;
+            switch (paramIndex)
+            {
+                case 0:
+                    m_CurrentSidesIndex = Settings.ToolBoxSettings.ClampShapeIndex(Mod.settings.DefaultShapeIndex);
+                    break;
+
+                case 1:
+                    m_CurrentSessionDimension = Mod.settings.DefaultShapeDimension;
+                    break;
+            }
 
             QueuePreviewRebuild();
         }
@@ -149,15 +174,34 @@ namespace MertsToolBox.Systems
             RegisterUndoForButton();
             m_PendingToggleDirection = true;
         }
+
+        public void QueueSetDimension(float value)
+        {
+            if (!float.IsFinite(value))
+                return;
+
+            RegisterUndoForButton();
+            m_PendingSetDimension = (int)math.round(value);
+        }
+
         #endregion
 
         #region Metrics & Data Retrieval
         public int GetDimensionStepSize() => GetCurrentStepValue(m_CurrentDimensionStepIndex, m_DimensionSteps);
 
+        public int GetCurrentSidesIndex()
+        {
+            if (m_CurrentSidesIndex < 0)
+                m_CurrentSidesIndex = Mod.settings != null ? Settings.ToolBoxSettings.ClampShapeIndex(Mod.settings.DefaultShapeIndex) : 0;
+
+            return m_CurrentSidesIndex;
+        }
+
         public int GetCurrentDimension()
         {
             if (m_CurrentSessionDimension < 0)
                 m_CurrentSessionDimension = Mod.settings != null ? Mod.settings.DefaultShapeDimension : 96;
+
             return m_CurrentSessionDimension;
         }
 
@@ -172,7 +216,6 @@ namespace MertsToolBox.Systems
         }
 
         public int GetCurrentSides() => ShapeDefinitions[m_CurrentSidesIndex].Sides;
-        public int GetCurrentSidesIndex() => m_CurrentSidesIndex;
 
         public override bool GetMainDirectionState() => m_IsClockwise;
         #endregion
@@ -181,6 +224,13 @@ namespace MertsToolBox.Systems
         protected override void ProcessToolInput()
         {
             EnforceOneWayOnlyOptions();
+
+            if (m_PendingSetDimension.HasValue)
+            {
+                SetCurrentDimension(m_PendingSetDimension.Value);
+                m_PendingSetDimension = null;
+                m_PendingDimensionChange = 0;
+            }
 
             if (m_PendingToggleDirection)
             {
@@ -269,6 +319,7 @@ namespace MertsToolBox.Systems
                 return;
 
             m_CurrentSessionDimension = clamped;
+
             QueuePreviewRebuild();
         }
         #endregion
@@ -277,7 +328,8 @@ namespace MertsToolBox.Systems
         protected override bool TryGenerateGeometry(NetPrefab roadPrefab, out ObjectSubNetInfo[] subNets, out int widthCells, out int depthCells, out float costElevation)
         {
             int minAllowed = GetMinimumAllowedDimension();
-            if (m_CurrentSessionDimension < minAllowed)
+
+            if (GetCurrentDimension() < minAllowed)
                 m_CurrentSessionDimension = minAllowed;
 
             ShapeMetrics metrics = GetCurrentShapeMetrics();

@@ -90,7 +90,7 @@ namespace MertsToolBox
         {
             try
             {
-                ApplyStampSnapMetadataToEntity(targetEntity);
+                ApplyStampMetadataToEntity(targetEntity);
                 ApplyFlattenModeToEntity(targetEntity);
             }
             catch (Exception e)
@@ -132,7 +132,8 @@ namespace MertsToolBox
         /// <summary>
         /// Applies detailed snapping metadata and placement flags to the ECS entity representing the stamp.
         /// </summary>
-        private bool ApplyStampSnapMetadataToEntity(Entity targetEntity)
+        protected virtual CompositionFlags GetExtraSubNetUpgrades(Colossal.Mathematics.Bezier4x3 localCurve) => default;
+        private bool ApplyStampMetadataToEntity(Entity targetEntity)
         {
             bool changed = false;
 
@@ -195,6 +196,14 @@ namespace MertsToolBox
                         subNet.m_Upgrades.m_Left |= suppressionFlags.m_Left;
                         subNet.m_Upgrades.m_Right |= suppressionFlags.m_Right;
 
+                        changed = true;
+                    }
+
+                    CompositionFlags quay = GetExtraSubNetUpgrades(subNet.m_Curve);
+                    if (quay != default)
+                    {
+                        subNet.m_Upgrades.m_Left |= quay.m_Left;
+                        subNet.m_Upgrades.m_Right |= quay.m_Right;
                         changed = true;
                     }
 
@@ -453,6 +462,7 @@ namespace MertsToolBox
                 // this is guarded to only the switch frame.
                 if (toolSwitchNeeded)
                     ForceCompleteObjectToolUpdate();
+
             }
             catch (Exception e)
             {

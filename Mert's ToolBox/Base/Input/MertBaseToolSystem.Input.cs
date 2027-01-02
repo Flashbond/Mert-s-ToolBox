@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Unity.Entities;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -78,6 +79,21 @@ namespace MertsToolBox
                 m_NetToolSystem.elevationStep = 2.5f;
             else
                 m_NetToolSystem.elevationStep = 1.25f;
+        }
+
+        public void SetElevationFromUi(float value)
+        {
+            if (!ToolEnabled || m_NetToolSystem == null || !float.IsFinite(value))
+                return;
+
+            float clamped = Mathf.Clamp(value, -50f, 50f);
+            if (math.abs(clamped - m_NetToolSystem.elevation) < 0.01f)
+                return;
+
+            m_NetToolSystem.elevation = clamped;
+
+            if (TryMutateTargetStamp())
+                QueuePreviewRebuild();
         }
         #endregion
 
@@ -464,6 +480,7 @@ namespace MertsToolBox
         protected virtual void ExecuteGracefulExit(ToolExitMode exitMode)
         {
             RestoreVanillaElevation();
+
             ClearUndoHistory();
 
             if (MertToolState.ActiveTool == this)

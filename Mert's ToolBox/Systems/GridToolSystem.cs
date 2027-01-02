@@ -25,6 +25,11 @@ namespace MertsToolBox.Systems
         private bool m_PendingToggleAlternating = false;
         private bool m_PendingToggleOrientation = false;
 
+        private int? m_PendingSetBlockWidthU = null;
+        private int? m_PendingSetBlockLengthU = null;
+        private int? m_PendingSetColumns = null;
+        private int? m_PendingSetRows = null;
+
         /// <summary>
         /// Gets the name of the tool.
         /// </summary>
@@ -106,27 +111,45 @@ namespace MertsToolBox.Systems
         }
         #endregion
 
+        #region Tool State & Lifecycle
+        /// <summary>
+        /// Called when the tool is activated to handle state cleanup or initialization.
+        /// </summary>
+        protected override void OnToolActivated()
+        {
+            _ = GetCurrentBlockWidthU();
+            _ = GetCurrentBlockLengthU();
+            _ = GetCurrentColumns();
+            _ = GetCurrentRows();
+        }
+
+        /// <summary>
+        /// Called when the tool is deactivated to perform necessary cleanup flags.
+        /// </summary>
+        protected override void OnToolDeactivated() { }
+        #endregion
+
         #region Input Queuing % State
         protected override void RetrieveParametersFromSettings(int toolIndex, int paramIndex)
         {
-            if (toolIndex != 4)
+            if (toolIndex != 4 || Mod.settings == null)
                 return;
 
             switch (paramIndex)
             {
-                case 1:
+                case 0:
                     m_CurrentSessionBlockWidthU = Mod.settings.DefaultBlockWidthU;
                     break;
 
-                case 2:
+                case 1:
                     m_CurrentSessionBlockLengthU = Mod.settings.DefaultBlockLengthU;
                     break;
 
-                case 3:
+                case 2:
                     m_CurrentSessionColumns = Mod.settings.DefaultColumns;
                     break;
 
-                case 4:
+                case 3:
                     m_CurrentSessionRows = Mod.settings.DefaultRows;
                     break;
             }
@@ -192,6 +215,43 @@ namespace MertsToolBox.Systems
             RegisterUndoForButton();
             m_PendingToggleOrientation = true;
         }
+
+        public void QueueSetBlockWidth(float value)
+        {
+            if (!float.IsFinite(value))
+                return;
+
+            RegisterUndoForButton();
+            m_PendingSetBlockWidthU = (int)math.round(value);
+        }
+
+        public void QueueSetBlockLength(float value)
+        {
+            if (!float.IsFinite(value))
+                return;
+
+            RegisterUndoForButton();
+            m_PendingSetBlockLengthU = (int)math.round(value);
+        }
+
+        public void QueueSetColumns(float value)
+        {
+            if (!float.IsFinite(value))
+                return;
+
+            RegisterUndoForButton();
+            m_PendingSetColumns = (int)math.round(value);
+        }
+
+        public void QueueSetRows(float value)
+        {
+            if (!float.IsFinite(value))
+                return;
+
+            RegisterUndoForButton();
+            m_PendingSetRows = (int)math.round(value);
+        }
+
         #endregion
 
         #region Metrics & State Retrieval
@@ -252,6 +312,34 @@ namespace MertsToolBox.Systems
         protected override void ProcessToolInput()
         {
             EnforceOneWayOnlyOptions();
+
+            if (m_PendingSetBlockWidthU.HasValue)
+            {
+                SetCurrentBlockWidthU(m_PendingSetBlockWidthU.Value);
+                m_PendingSetBlockWidthU = null;
+                m_PendingBlockWidthChange = 0;
+            }
+
+            if (m_PendingSetBlockLengthU.HasValue)
+            {
+                SetCurrentBlockLengthU(m_PendingSetBlockLengthU.Value);
+                m_PendingSetBlockLengthU = null;
+                m_PendingBlockLengthChange = 0;
+            }
+
+            if (m_PendingSetColumns.HasValue)
+            {
+                SetCurrentColumns(m_PendingSetColumns.Value);
+                m_PendingSetColumns = null;
+                m_PendingColsChange = 0;
+            }
+
+            if (m_PendingSetRows.HasValue)
+            {
+                SetCurrentRows(m_PendingSetRows.Value);
+                m_PendingSetRows = null;
+                m_PendingRowsChange = 0;
+            }
 
             if (m_PendingBlockWidthChange != 0) { ChangeBlockWidth(m_PendingBlockWidthChange); m_PendingBlockWidthChange = 0; }
             if (m_PendingBlockLengthChange != 0) { ChangeBlockLength(m_PendingBlockLengthChange); m_PendingBlockLengthChange = 0; }
@@ -366,32 +454,37 @@ namespace MertsToolBox.Systems
         /// </summary>
         protected override bool TryGenerateGeometry(NetPrefab roadPrefab, out ObjectSubNetInfo[] subNets, out int widthCells, out int depthCells, out float costElevation)
         {
+            int blockWidthU = GetCurrentBlockWidthU();
+            int blockLengthU = GetCurrentBlockLengthU();
+            int columns = GetCurrentColumns();
+            int rows = GetCurrentRows();
+
             float baseElevation = GetCurrentNetToolElevation();
 
-            float stepX = (m_CurrentSessionBlockWidthU * 8f) + m_CurrentRoadWidth;
-            float stepY = (m_CurrentSessionBlockLengthU * 8f) + m_CurrentRoadWidth;
+            float stepX = (blockWidthU * 8f) + m_CurrentRoadWidth;
+            float stepY = (blockLengthU * 8f) + m_CurrentRoadWidth;
 
-            float originX = -0.5f * m_CurrentSessionColumns * stepX;
-            float originY = -0.5f * m_CurrentSessionRows * stepY;
+            float originX = -0.5f * columns * stepX;
+            float originY = -0.5f * rows * stepY;
 
-            float[] xs = new float[m_CurrentSessionColumns + 1];
-            float[] ys = new float[m_CurrentSessionRows + 1];
+            float[] xs = new float[columns + 1];
+            float[] ys = new float[rows + 1];
 
-            for (int i = 0; i <= m_CurrentSessionColumns; i++)
-                xs[i] = originX + (m_CurrentSessionColumns - i) * stepX;
+            for (int i = 0; i <= columns; i++)
+                xs[i] = originX + (columns - i) * stepX;
 
-            for (int j = 0; j <= m_CurrentSessionRows; j++)
-                ys[j] = originY + (m_CurrentSessionRows - j) * stepY;
+            for (int j = 0; j <= rows; j++)
+                ys[j] = originY + (rows - j) * stepY;
 
             List<ObjectSubNetInfo> segmentList = new();
-            int GetNodeIndex(int c, int r) => r * (m_CurrentSessionColumns + 1) + c;
+            int GetNodeIndex(int c, int r) => r * (columns + 1) + c;
 
             // Vertical roads
-            for (int i = 0; i <= m_CurrentSessionColumns; i++)
+            for (int i = 0; i <= columns; i++)
             {
                 bool isForward = IsVerticalForward(i);
 
-                for (int j = 0; j < m_CurrentSessionRows; j++)
+                for (int j = 0; j < rows; j++)
                 {
                     float3 p1 = new(xs[i], baseElevation, ys[j]);
                     float3 p2 = new(xs[i], baseElevation, ys[j + 1]);
@@ -409,11 +502,11 @@ namespace MertsToolBox.Systems
             }
 
             // Horizontal roads
-            for (int j = 0; j <= m_CurrentSessionRows; j++)
+            for (int j = 0; j <= rows; j++)
             {
                 bool isForward = IsHorizontalForward(j);
 
-                for (int i = 0; i < m_CurrentSessionColumns; i++)
+                for (int i = 0; i < columns; i++)
                 {
                     float3 p1 = new(xs[i], baseElevation, ys[j]);
                     float3 p2 = new(xs[i + 1], baseElevation, ys[j]);
@@ -431,8 +524,8 @@ namespace MertsToolBox.Systems
             }
 
             subNets = segmentList.ToArray();
-            widthCells = (int)math.ceil((m_CurrentSessionColumns * stepX) / 8f);
-            depthCells = (int)math.ceil((m_CurrentSessionRows * stepY) / 8f);
+            widthCells = (int)math.ceil((columns * stepX) / 8f);
+            depthCells = (int)math.ceil((rows * stepY) / 8f);
             costElevation = baseElevation;
 
             return true;
